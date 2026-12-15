@@ -21,6 +21,14 @@ copy in the system temporary directory or your chosen destination.
 
 ## Optional integrations
 
+- Bot mentions are opt-in per account, computer and bot. The worker uses
+  the Orca CLI to discover bots and passes your question as an automation
+  prompt through local process arguments. The bot, its configured provider
+  and any tools it uses can process the question. Orca may retain bot chat
+  history. The plugin stores routing preferences and up to 256 recent
+  request post IDs locally. It sends the answer back to the same Mattermost
+  thread under your account without a preview or further confirmation.
+
 - **Check integrations** runs GitHub CLI and Claude Code authentication status
   checks, lists Linear teams and visible Orca projects, and requests `/healthz`
   on the configured gateway without a Mattermost token. The worker returns

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "mattermost",
   "name": "Mattermost for Orca",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read Mattermost threads beside your code. Turn a discussion into a GitHub or Linear issue, or start an agent in a new worktree.",
   "engines": {
     "orca": ">=1.4.259"

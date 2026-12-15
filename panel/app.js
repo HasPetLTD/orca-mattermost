@@ -33,6 +33,7 @@ const initialState = {
   loginForm: { serverUrl: '', loginId: '', password: '', mfaToken: '' },
   showSettings: false,
   setup: null,
+  botSettings: null,
   notifyTest: null,
   notifyLog: [],
   showNewDm: false,
@@ -2760,7 +2761,65 @@ function closeSetup() {
   render()
 }
 
+async function openBots() {
+  const view = { loading: true, bots: [], routes: [], error: '', saving: false }
+  state.botSettings = view
+  render()
+  try {
+    Object.assign(view, await request('mm.botOptions', undefined, { timeoutMs: 35000 }))
+    view.routes = view.routes.filter(r => view.bots.some(b => b.id === r.id && b.name === r.name))
+  } catch {
+    view.error = 'Could not load local bots. Check orca bot list and try again.'
+  } finally {
+    view.loading = false
+    if (state.botSettings === view) render()
+  }
+}
+
+function closeBots() {
+  state.botSettings = null
+  pendingFocus = 'btn-bots'
+  render()
+}
+
+function renderBotSettings(view) {
+  const example = view.bots.find(b => !b.paused)?.name || 'bot'
+  const rows = view.bots.map(bot => {
+    const selected = view.routes.find(r => r.id === bot.id && r.name === bot.name)
+    const options = [['off', 'Off'], ['all', 'All channels and DMs'], ...state.channels.map(c => [c.id, channelPrefix(c) + ' ' + c.displayName])]
+    if (selected?.channelId && !options.some(([id]) => id === selected.channelId)) {
+      options.push([selected.channelId, 'Saved channel outside this list'])
+    }
+    const current = selected ? selected.channelId || 'all' : 'off'
+    return `<label class="field bot-route">
+      <strong>@${escapeHtml(bot.name)}${bot.paused ? ' · Paused' : ''}</strong>
+      <select class="select" data-bot-id="${escapeHtml(bot.id)}" ${view.saving ? 'disabled' : ''}>
+        ${options.map(([id, label]) => `<option value="${escapeHtml(id)}" ${id === current ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+      </select>
+    </label>`
+  }).join('')
+  return `<div class="modal-backdrop" id="modal-close-bg">
+    <div class="modal setup" role="dialog" aria-modal="true" aria-labelledby="bots-title">
+      <div class="modal-head"><span id="bots-title">Orca bots</span>
+        <button id="btn-close-bots" class="icon-btn" data-tip="Close">${icon('x')}</button>
+      </div>
+      <div class="modal-body">
+        <section>Start your own message in any Mattermost client with<br>
+          <code>@${escapeHtml(example)} What changed today?</code></section>
+        Only your new messages count while Orca is running. Each request starts a fresh bot chat with the text after the mention.
+        <strong>Bots can use their connected tools. Everyone in the conversation can see the answer posted from your account.</strong>
+        ${view.loading ? 'Loading bots…' : rows || (view.error ? '' : 'No local bots found. Create a bot in Orca first.')}
+        ${view.error ? `<div role="alert">${escapeHtml(view.error)}</div>` : ''}
+        ${rows ? `<button class="btn-primary" id="btn-save-bots" ${view.saving ? 'disabled' : ''}>${view.saving ? 'Saving…' : 'Save bot settings'}</button>` : ''}
+        ${!view.loading && !view.saving ? '<button class="btn-secondary" id="btn-disable-bots">Turn off all bot mentions</button>' : ''}
+        ${!view.loading && !view.saving ? '<button class="btn-secondary" id="btn-reload-bots">Refresh list</button>' : ''}
+      </div>
+    </div>
+  </div>`
+}
+
 function renderModals() {
+  if (state.botSettings) return renderBotSettings(state.botSettings)
   if (state.setup) return renderSetup()
   if (state.viewer) return renderViewer()
   if (state.switcher) return renderSwitcher()
@@ -2782,6 +2841,7 @@ function renderModals() {
             <div class="field">
               <label>Server</label>
               <div>${escapeHtml(state.conn.serverUrl)}</div>
+              <button id="btn-bots" class="btn-secondary btn-sm">${icon('bot')}Orca bots</button>
               <button id="btn-setup" class="btn-secondary btn-sm">Setup &amp; Help</button>
               <button id="btn-refresh" class="btn-secondary btn-sm">${icon('refresh')}Reload channels</button>
             </div>
@@ -3159,7 +3219,7 @@ function render() {
 
   const tpl = document.createElement('template')
   tpl.innerHTML = `${renderTopbar()}${renderCallBar()}${bodyHtml}${renderModals()}${renderCallOverlay()}`
-  if (state.setup) {
+  if (state.setup || state.botSettings) {
     for (const node of tpl.content.children) {
       if (node.id !== 'modal-close-bg') node.setAttribute('inert', '')
     }
@@ -3617,6 +3677,30 @@ appEl.addEventListener('click', async (ev) => {
     case 'btn-switcher':
       openSwitcher()
       break
+    case 'btn-bots':
+    case 'btn-reload-bots':
+      await openBots()
+      break
+    case 'btn-close-bots':
+      closeBots()
+      break
+    case 'btn-disable-bots':
+    case 'btn-save-bots': {
+      const view = state.botSettings
+      if (!view || view.saving) break
+      view.saving = true
+      view.error = ''
+      render()
+      try {
+        await request('mm.setBotRoutes', { routes: target.id === 'btn-disable-bots' ? [] : view.routes }, { timeoutMs: 35000 })
+        if (view === state.botSettings) closeBots()
+      } catch {
+        view.saving = false
+        view.error = 'Could not save. Refresh the bot list and try again.'
+        if (view === state.botSettings) render()
+      }
+      break
+    }
     case 'btn-setup':
       state.setup = { checking: false, result: null, failed: false }
       pendingFocus = 'btn-check-setup'
@@ -3662,6 +3746,7 @@ appEl.addEventListener('click', async (ev) => {
       break
     case 'modal-close-bg':
       if (ev.target.id === 'modal-close-bg') {
+        if (state.botSettings) return closeBots()
         if (state.setup) return closeSetup()
         state.showSettings = false
         state.showNewDm = false
@@ -3857,6 +3942,14 @@ appEl.addEventListener('change', async (ev) => {
     state.orca = await request('mm.setAgentReports', { mode: el.value })
     render()
   }
+  if (el.dataset.botId && state.botSettings) {
+    const view = state.botSettings
+    const bot = view.bots.find(b => b.id === el.dataset.botId)
+    if (!bot) return
+    view.routes = view.routes.filter(r => r.id !== bot.id)
+    if (el.value !== 'off') view.routes.push({ id: bot.id, name: bot.name, channelId: el.value === 'all' ? '' : el.value })
+    render()
+  }
   if (el.id === 'sel-notify') {
     state.conn = await request('mm.setSettings', { notifyMode: el.value })
     render()
@@ -3864,6 +3957,10 @@ appEl.addEventListener('change', async (ev) => {
 })
 
 document.addEventListener('keydown', (ev) => {
+  if (state.botSettings) {
+    if (ev.key === 'Escape') closeBots()
+    return
+  }
   if (state.setup) {
     if (ev.key === 'Escape') closeSetup()
     return
@@ -4255,6 +4352,7 @@ function showToast(t) {
 async function openTarget(target) {
   if (!target?.channelId) return
   state.setup = null
+  state.botSettings = null
   state.showSettings = false
   await openChannel(target.channelId)
   if (target.rootId) await openThread(target.rootId)

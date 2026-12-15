@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (2026-12-16)
+
+- Opt in to local Orca bot mentions from any Mattermost client. Choose a
+  conversation or all channels and DMs, and receive the reply in the source thread.
+
 ## 0.2.0 (2026-12-15)
 
 - Open Setup & Help from sign-in or settings to find documentation and check integrations.
