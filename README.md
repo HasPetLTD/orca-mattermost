@@ -3,26 +3,36 @@
 Read channels and threads, turn a discussion into GitHub or Linear issues, and
 start an agent in a new worktree from the Orca sidebar.
 
+![Open a Mattermost thread, review a draft and create a GitHub issue](docs/demo.gif)
+
+*This demo uses sample messages and simulates GitHub issue creation.*
+
+<details>
+<summary>View static screenshots of channels and the issue editor</summary>
+
 <img src="docs/screenshots/channels.png" alt="Channels with unread messages and mentions" width="340"> <img src="docs/screenshots/issues.png" alt="Review a GitHub issue before submitting it" width="340">
+
+</details>
 
 ## Install
 
-This independent community plugin requires Orca 1.4.259 or newer. Install
-the release from GitHub with
+This independent community plugin requires Orca 1.4.259 or newer.
 
-```sh
-orca plugin install HasPetLTD/orca-mattermost@v0.1.0
-```
+Copy the link to [release v0.1.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.1.0).
+In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
+paste the release URL and choose **Install**.
 
-Or download the [release source](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.1.0),
+For a local install, download the source archive from the release page,
 extract it and run this command from the folder containing `orca-plugin.json`.
 
 ```sh
 orca plugin install .
 ```
 
-Review the access request. If you trust this copy, repeat the command with the
-`--approve` fingerprint printed by Orca. Open Mattermost in the sidebar. Enter
+Review the requested access and repeat the command with
+the `--approve` fingerprint only if you trust the plugin.
+
+Open Mattermost in the sidebar. Enter
 your HTTPS server URL and sign in with your email or username and password.
 An MFA code is supported when requested by the server. Browser-only SSO is
 not supported.
@@ -31,8 +41,9 @@ Chat works without GitHub, Linear, Claude or a calls server. No infrastructure
 is provided. Read the [privacy notes](PRIVACY.md) before enabling integrations.
 
 This plugin runs as a trusted worker with access to local code and terminal
-output. Review [access](#access) before approving it. To update a GitHub install
-run `orca plugin update haspetltd.mattermost`.
+output. Review [access](#access) before approving it. For GitHub installs, find the
+Mattermost plugin ID with `orca plugin list` and run
+`orca plugin update <plugin-id>` using that ID.
 
 ## Features
 
