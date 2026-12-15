@@ -1191,3 +1191,115 @@ test('setup checks isolate unavailable integrations and ignore mismatched gatewa
     await worker.deactivate()
   }
 })
+
+const botRoute = { id: 'registered', name: 'demo_bot', channelId: 'c1' }
+function fakeBot(answer: () => Promise<string>, calls: string[][]): NonNullable<WorkerDeps['botCli']> {
+  return async args => {
+    calls.push(args)
+    if (args[0] === 'bot') return { bots: [
+      { ...botRoute, paused: false, specialty: 'private' },
+      { id: 'remote', name: 'remote', server: { on: 'paired' } },
+    ] }
+    if (args[1] === 'create') return {
+      automation: { id: 'a', enabled: false, bot: { botId: botRoute.id, runsIn: 'new', resultsTo: 'none' } },
+    }
+    if (args[1] === 'run') return { run: {
+      id: 'r', automationId: 'a', status: 'completed',
+      outputSnapshot: { format: 'plain_text', content: await answer() },
+    } }
+    if (args[1] === 'remove') return {}
+    throw new Error('Unexpected command')
+  }
+}
+
+test('only fresh own mentions in the enabled channel reach a registered local bot, at most once', async () => {
+  const calls: string[][] = []
+  const log: NonNullable<MockOpts['log']> = []
+  const { worker, post } = await loggedInWorker({ log }, { botCli: fakeBot(async () => 'Ready @channel', calls) })
+  const cmd = { id: 'q', channel_id: 'c1', user_id: 'u1', message: '@Demo_bot: Check build' }
+  try {
+    post({}, { ...cmd, id: 'disabled' })
+    await settle()
+    assert.equal(calls.length, 0)
+    const opts = await worker.request('mm.botOptions')
+    assert.deepEqual(opts, { routes: [], bots: [{ id: 'registered', name: 'demo_bot', paused: false }] })
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    for (const variant of [
+      { user_id: 'u2' }, { channel_id: 'c2' }, { props: { from_webhook: 'true' } },
+      { props: { orca_bot_reply: true } }, { message: 'hi @demo_bot test' }, { edit_at: 123 },
+      { message: '@demo_bot' }, { message: '@demo_bot_extra test' }, { message: '@demo_bot', props: { attachments: [{ text: 'hidden' }] } },
+    ]) post({}, { ...cmd, id: 'ignored', ...variant })
+    post({}, cmd)
+    post({}, cmd)
+    await settle()
+    const creates = calls.filter(a => a[1] === 'create')
+    assert.equal(creates.length, 1)
+    assert.ok(creates[0].includes('--disabled'))
+    assert.ok(creates[0].includes('registered'))
+    assert.ok(creates[0].at(-1)?.endsWith('Check build'))
+    const replies = log.filter(r => r.url.endsWith('/api/v4/posts'))
+    assert.deepEqual(replies.map(r => r.body), [{
+      channel_id: 'c1', root_id: 'q', message: '**demo_bot · Orca**\n\nReady @\u200bchannel', props: { orca_bot_reply: true },
+    }])
+    assert.deepEqual(calls.at(-1), ['automations', 'remove', '--id', 'a'])
+  } finally { await worker.deactivate() }
+})
+
+test('bot failure replies stay in the existing DM thread without leaking CLI diagnostics', async () => {
+  const log: NonNullable<MockOpts['log']> = []
+  const { worker, post } = await loggedInWorker({ log }, {
+    botCli: fakeBot(async () => { throw new Error('secret cli data') }, []),
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [{ ...botRoute, channelId: '' }] })
+    post({ channel_type: 'D' }, { id: 'answer', channel_id: 'dm1', root_id: 'parent', user_id: 'u1', message: '@demo_bot help' })
+    await settle()
+    const body = log.find(r => r.url.endsWith('/api/v4/posts'))?.body as { root_id: string; message: string }
+    assert.equal(body.root_id, 'parent')
+    assert.ok(body.message.includes('before retrying'))
+    assert.ok(!body.message.includes('secret'))
+  } finally { await worker.deactivate() }
+})
+
+test('disabling a bot during a run suppresses its answer', async () => {
+  const log: NonNullable<MockOpts['log']> = []
+  const calls: string[][] = []
+  let resolve!: (answer: string) => void
+  const { worker, post } = await loggedInWorker({ log }, {
+    botCli: fakeBot(() => new Promise<string>(done => { resolve = done }), calls),
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    post({}, { id: 'q', channel_id: 'c1', user_id: 'u1', message: '@demo_bot hello' })
+    await settle()
+    await worker.request('mm.setBotRoutes', { routes: [] })
+    resolve('late answer')
+    await settle()
+    assert.ok(!log.some(r => r.url.endsWith('/api/v4/posts')))
+    assert.equal(calls.at(-1)?.[1], 'remove')
+  } finally { await worker.deactivate() }
+})
+
+test('a delayed bot result must belong to the manual run for this exact message', async () => {
+  const log: NonNullable<MockOpts['log']> = []
+  const calls: string[][] = []
+  const fallback = fakeBot(async () => '', calls)
+  const run = { id: 'right', automationId: 'a', status: 'pending' }
+  const { worker, post } = await loggedInWorker({ log }, {
+    botCli: async args => {
+      if (args[1] === 'run') return { run }
+      if (args[1] === 'runs') return { runs: [
+        { ...run, id: 'wrong', status: 'completed', outputSnapshot: { format: 'plain_text', content: 'unrelated' } },
+        { ...run, status: 'completed', outputSnapshot: { format: 'plain_text', content: 'correct' } },
+      ] }
+      return fallback(args)
+    },
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    post({}, { id: 'q', channel_id: 'c1', user_id: 'u1', message: '@demo_bot hello' })
+    for (let i = 0; i < 110 && !log.some(r => r.url.endsWith('/api/v4/posts')); i++) await wait(50)
+    const body = log.find(r => r.url.endsWith('/api/v4/posts'))?.body as { message: string }
+    assert.equal(body.message, '**demo_bot · Orca**\n\ncorrect')
+  } finally { await worker.deactivate() }
+})

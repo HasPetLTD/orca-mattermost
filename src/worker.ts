@@ -18,6 +18,7 @@ import { createAttachmentOpener } from './attachments'
 import { CALL_PROP, DECLINE_EMOJI, callMessage, createRinger, readCallProp } from './calls'
 import { createDevLinks } from './dev-links'
 import { Inbox, inboxKey, textMentions } from './inbox'
+import { createBotMentions } from './bot-mentions'
 import { createOrcaBridge } from './orca-bridge'
 import { createLinear, defaultLinearRun, DRAFT_SYSTEM_PROMPT, parseDrafts, type CreatedIssue, type LinearIssueInfo, type LinearRun } from './linear'
 import { buildTranscript, findClaude, runClaude } from './summarize'
@@ -111,6 +112,7 @@ export type WorkerDeps = {
   fetchImpl?: typeof fetch
   createWebSocket?: (url: string) => WsLike
   githubRun?: GithubRun
+  botCli?: LinearRun
   linearRun?: LinearRun
   runModel?: (prompt: string, system?: string) => Promise<string>
   timing?: Partial<WorkerTiming>
@@ -129,6 +131,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
   let sessionEpoch = 0
   let prefix = ''
   let bridge: ReturnType<typeof createOrcaBridge>
+  let mentions: ReturnType<typeof createBotMentions>
   let serverUrl = DEFAULT_SERVER_URL
   let callsGateway = ''
   let notifyMode: NotifyMode = 'server'
@@ -1132,6 +1135,10 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
       const channelDisplay = String(msg.data.channel_display_name ?? '')
       const senderName = String(msg.data.sender_name ?? '').replace(/^@/, '') || author?.displayName || 'Mattermost'
       const isSelf = me?.id === post.userId
+      const props = rawPost.props as Record<string, unknown> | undefined
+      if (isSelf && !props?.from_webhook && !props?.orca_bot_reply && !props?.override_username && !rawPost.delete_at) {
+        mentions.posted(post)
+      }
       const isDm = channelType === 'D' || channelType === 'G'
       const isMention = isMentionForMe(
         { message: post.message, user_id: post.userId },
@@ -1436,6 +1443,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
     persistReliability()
     prefix = ''
     void bridge.selectAccount('')
+    void mentions.selectAccount('')
     if (flashTimer) clearTimeout(flashTimer)
     if (channelsRefreshTimer) clearTimeout(channelsRefreshTimer)
     channelsRefreshTimer = null
@@ -1484,7 +1492,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
       [STORAGE_SELECTED_TEAM, 'lastLiveAt', 'notifyLog', 'repeats', 'snoozes', 'unfollowed']
         .map(key => storage.get(owner + key).catch(() => null))
     )
-    await bridge.selectAccount(owner)
+    await Promise.all([bridge.selectAccount(owner), mentions.selectAccount(owner)])
     prefix = owner
     if (typeof storedTeam === 'string') selectedTeamId = storedTeam
     if (snoozed && typeof snoozed === 'object' && !Array.isArray(snoozed)) snoozes = snoozed as Record<string, number>
@@ -2343,6 +2351,13 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
       return { ok: true as const }
     })
 
+    mentions = createBotMentions(orca, {
+      cli: deps.botCli,
+      signedIn: () => !!me && !!token && !stopped,
+      reply: (channelId, rootId, text) => withAuth(authToken =>
+        client.createPost(serverUrl, authToken, channelId, text, rootId, undefined, { orca_bot_reply: true })
+      ),
+    })
     bridge = createOrcaBridge({
       orca,
       client,

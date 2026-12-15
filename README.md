@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.2.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.2.0).
+Copy the link to [release v0.3.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.3.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -54,6 +54,9 @@ Mattermost plugin ID with `orca plugin list` and run
 `orca plugin update <plugin-id>` using that ID.
 
 ## Features
+
+- **Orca bot mentions** — ask a registered local bot from the desktop, web or
+  mobile Mattermost client. [Choose where it can answer](#orca-bot-mentions).
 
 - **Setup & Help** — open it from the sign-in screen or your avatar in the
   sidebar. Find setup guides, check optional integrations and report a bug.
@@ -143,6 +146,36 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
 | `workspace:read`, `terminal:read`, `agent:read` | Worktree context, terminal output, agent status, auto-focus |
 | `workspace:create`, `agent:launch` | "Task for agent" from a thread |
 | `workspace:write` | Open a file from a message in Orca's editor |
+
+## Orca bot mentions
+
+1. Register a bot in Orca on the computer running the plugin. Confirm that
+   `orca bot list` shows it locally. This integration requires an Orca version
+   with bot automations and run history (tested CLI version 1.4.310).
+2. In the Mattermost sidebar select your avatar → **Orca bots**. Choose
+   a channel or DM for each bot, or **All channels and DMs**. Select
+   **Save bot settings**. Mentions default to **Off** for every account.
+   Enable them on one computer only to avoid duplicate answers.
+3. In any Mattermost client, start a new post or thread reply with the bot's
+   name and a question. For a bot named `helper` try `@helper What changed today?`.
+   Type the name even if Mattermost does not suggest it. A real Mattermost
+   user with the same name may also receive a mention.
+4. Keep Orca running and connected. The plugin watches live messages sent
+   by your account. Other people's posts, edits, webhook posts and offline
+   history do not start bots. Each mention opens a fresh bot chat. Only the
+   text after the name goes to the bot, without attachments or thread history.
+
+The bot can use its tools and connected accounts. Its final answer appears
+under **your Mattermost account** in the original thread, labeled with the bot
+name. Anyone with access to the conversation can read it. Start in a private
+conversation and avoid asking for confidential material.
+
+Orca runs each question manually using a temporary disabled automation. The
+plugin waits up to 15 minutes, then removes the automation. If Orca closes
+or you sign out, delivery can stop even if the bot keeps working. Check the
+bot in Orca before retrying. An interrupted run can leave a disabled
+`Mattermost · …` automation behind. Turn off a bot in the same menu to stop
+new requests and suppress pending replies. This does not undo work already started.
 
 ## Integrations
 
