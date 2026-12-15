@@ -1,0 +1,127 @@
+{
+  "manifestVersion": 2,
+  "id": "mattermost",
+  "name": "Mattermost for Orca",
+  "version": "0.1.0",
+  "description": "Read channels and threads, create GitHub or Linear issues, and start agents from the Orca sidebar.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "mattermost",
+        "title": "Mattermost",
+        "icon": "bell",
+        "entry": "panel/index.html"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "status",
+        "text": "MM",
+        "icon": "bell",
+        "tooltip": "Mattermost",
+        "command": "open"
+      }
+    ],
+    "settings": [
+      {
+        "key": "serverUrl",
+        "title": "Mattermost Server URL",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "callsForServer",
+        "title": "Enable calls for this exact Mattermost HTTPS URL",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "callsGateway",
+        "title": "Trusted HTTPS calls gateway (receives session token)",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "notifyMode",
+        "title": "Desktop Notifications",
+        "type": "string",
+        "enum": [
+          "server",
+          "mentions",
+          "all",
+          "mute"
+        ],
+        "default": "server"
+      },
+      {
+        "key": "focusWithAgents",
+        "title": "Focus While Agents Work",
+        "type": "boolean",
+        "default": false
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Mattermost: Open the newest message"
+      },
+      {
+        "id": "call",
+        "title": "Mattermost: Start a call"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ],
+  "repository": "https://github.com/HasPetLTD/orca-mattermost",
+  "license": "MIT",
+  "icon": "docs/icon.png",
+  "cover": {
+    "path": "docs/cover.webp",
+    "alt": "Mattermost for Orca with the channel list and a GitHub issue draft."
+  }
+}

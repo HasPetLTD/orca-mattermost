@@ -1,0 +1,36 @@
+# Data and connections
+
+The plugin has no hosted service or analytics endpoint. Use it with a Mattermost
+server you trust. Review the access list in the README before installation.
+
+## Sign-in and local data
+
+The worker sends credentials to the Mattermost URL you enter. Choose HTTPS.
+It keeps the session token and server URL together in Orca secrets. The password
+is not persisted by the plugin. A different server requires a fresh login.
+
+Plugin storage can contain drafts, pinned message text, notification history,
+reminders, thread data and worktree bindings. These are separate from secrets.
+Account-specific data uses a storage prefix derived from the server URL and
+Mattermost user ID. This keeps accounts separate in the UI but does not protect
+them from someone with access to your local files. Older records without a
+verified owner are left untouched and are not displayed. Signing out removes the session token but does not erase all local content.
+Use a separate Orca profile for each account on a shared machine. Desktop
+notifications can show message text. Opening an attachment can leave a local
+copy in the system temporary directory or your chosen destination.
+
+## Optional integrations
+
+- When rendering links, the worker may request GitHub metadata through `gh`
+  and Linear metadata through Orca. This discloses repository and issue identifiers.
+- Summaries and issue drafts pass discussion text to Claude CLI. Its configured
+  model provider may process this text remotely. Tools are disabled for these requests.
+- GitHub receives selected titles and bodies when you create issues. Linear also
+  receives the source reference and selected metadata. Review drafts for sensitive
+  details. Linear can post links to the thread if you leave that option selected.
+- Starting an agent shares the thread and its link with the chosen agent.
+  Its report goes to the thread and can go to a linked Linear issue. Other agent
+  reports are off by default. Review inserted diffs and terminal text before sending.
+- Optional calls send a Mattermost session token to your trusted gateway to
+  start a call. Status checks disclose invite IDs. Joining opens a browser with
+  your display name. See [calls](docs/calls.md).
