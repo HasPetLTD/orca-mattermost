@@ -1149,3 +1149,45 @@ test('large previews, thumbnails and originals have independent caches and fit O
     await worker.deactivate()
   }
 })
+
+test('setup checks use read-only commands and never send the session to healthz', async () => {
+  const mock = serverMock({})
+  const { worker } = await loggedInWorker({ callsForServer: 'https://chat.example.org' }, {
+    cliReady: async (cmd, args) => {
+      assert.deepEqual(args, cmd === 'gh' ? ['auth', 'status', '--active', '--hostname', 'github.com'] : ['auth', 'status'])
+      return cmd === 'gh'
+    },
+    linearRun: async args => {
+      assert.deepEqual(args, ['linear', 'team', 'list'])
+      return { teams: [{ key: 'DEMO' }] }
+    },
+    fetchImpl: (async (url, init) => {
+      if (String(url).endsWith('/healthz')) {
+        assert.equal(String(url), 'https://call.example.org/healthz')
+        assert.equal(init?.headers, undefined)
+        assert.equal(init?.redirect, 'error')
+        return Response.json({ ok: true })
+      }
+      return mock(url, init)
+    }) as typeof fetch,
+  })
+  try {
+    const result = await worker.request('mm.setupChecks')
+    assert.deepEqual(result, { github: true, claude: false, linear: true, project: false, gateway: true })
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('setup checks isolate unavailable integrations and ignore mismatched gateways', async () => {
+  const { worker } = await loggedInWorker({ callsForServer: 'https://elsewhere.example.org' }, {
+    cliReady: async () => false,
+    linearRun: async () => { throw new Error('private detail') },
+  })
+  try {
+    const result = await worker.request('mm.setupChecks')
+    assert.deepEqual(result, { github: false, claude: false, linear: false, project: false, gateway: false })
+  } finally {
+    await worker.deactivate()
+  }
+})

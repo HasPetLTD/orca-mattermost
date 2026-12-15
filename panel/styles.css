@@ -2214,3 +2214,16 @@ button.nlog-row:hover { background: var(--surface-hover); }
 .call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: call-blink 1.4s ease-in-out infinite; }
 @keyframes call-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
 @keyframes call-blink { 50% { opacity: .35; } }
+
+.setup-login, .setup-list { display: grid; gap: 10px; }
+.setup-login { text-align: center; }
+.setup .modal-body { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.setup section { background: var(--surface); padding: 11px 12px; border-radius: var(--r-field); }
+.setup-label, .setup-links { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.setup-label { color: var(--fg); justify-content: space-between; margin-bottom: 5px; font-size: 13px; }
+.setup-badge { font-size: 11px; color: var(--muted); }
+.setup-badge::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+.setup-badge.ready { color: var(--success); }
+.setup code { color: var(--fg); user-select: text; }
+.setup a, .setup-login a { color: var(--accent); text-decoration: underline; }
+.modal.setup { max-height: min(94vh, 100%); }

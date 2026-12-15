@@ -1,0 +1,20 @@
+{
+  "name": "mattermost-calls-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild room.jsx --bundle --minify --outdir=dist",
+    "start": "node server.mjs",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@livekit/components-react": "2.9.26",
+    "@livekit/components-styles": "1.2.0",
+    "esbuild": "0.28.2",
+    "livekit-client": "2.26.3",
+    "livekit-server-sdk": "2.20.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

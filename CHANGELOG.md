@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-12-15)
+
+- Open Setup & Help from sign-in or settings to find documentation and check integrations.
+- Add a standalone browser calls gateway, room UI and self-hosting guide.
+  Calls remain optional. No new Orca permissions are required.
+
 ## 0.1.1 (2026-12-15)
 
 - Add three screenshots to the Orca directory showing a thread, a GitHub issue draft and agent setup.

@@ -195,6 +195,9 @@ export {}
 declare module 'orca' {
   interface PluginRequests {
     'mm.state': { output: MmStateSnapshot }
+    'mm.setupChecks': {
+      output: { github: boolean; claude: boolean; linear: boolean; project: boolean; gateway: boolean }
+    }
     'mm.login': {
       input: { serverUrl: string; loginId: string; password: string; mfaToken?: string }
       output: { ok: true; state: MmStateSnapshot } | { ok: false; mfaRequired: boolean; error: string }
