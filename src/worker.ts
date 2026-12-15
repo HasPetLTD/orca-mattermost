@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { userInfo } from 'node:os'
 import { accountPrefix } from './account'
 import { createGithubIssue, type GithubRun } from './github'
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -18,7 +20,7 @@ import { createDevLinks } from './dev-links'
 import { Inbox, inboxKey, textMentions } from './inbox'
 import { createOrcaBridge } from './orca-bridge'
 import { createLinear, defaultLinearRun, DRAFT_SYSTEM_PROMPT, parseDrafts, type CreatedIssue, type LinearIssueInfo, type LinearRun } from './linear'
-import { buildTranscript, runClaude } from './summarize'
+import { buildTranscript, findClaude, runClaude } from './summarize'
 import type {
   CallInfo,
   ChannelPreview,
@@ -90,7 +92,22 @@ type WsLike = {
   addEventListener(type: string, listener: (event: unknown) => void): void
 }
 
+// Discard CLI output, which can contain identifying account information.
+async function cliReady(tool: 'gh' | 'claude', args: string[]): Promise<boolean> {
+  const file = tool === 'claude' ? findClaude() : tool
+  if (!file) return false
+  const { username } = userInfo()
+  return new Promise((resolve) => {
+    const child = execFile(file, args, {
+      timeout: 8000, maxBuffer: 64 * 1024, windowsHide: true,
+      env: { ...process.env, USER: username, LOGNAME: username, GH_PROMPT_DISABLED: '1' },
+    }, err => resolve(!err))
+    child.stdin?.end()
+  })
+}
+
 export type WorkerDeps = {
+  cliReady?: typeof cliReady
   fetchImpl?: typeof fetch
   createWebSocket?: (url: string) => WsLike
   githubRun?: GithubRun
@@ -1583,6 +1600,22 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
     stopped = false
 
     orca.panels.handle('mm.state', async () => snapshot())
+
+    orca.panels.handle('mm.setupChecks', async () => {
+      const check = deps.cliReady ?? cliReady
+      const url = callsGateway
+      const [github, claude, linearReady, project, gateway] = await Promise.all([
+        check('gh', ['auth', 'status', '--active', '--hostname', 'github.com']).catch(() => false),
+        check('claude', ['auth', 'status']).catch(() => false),
+        linear.teams().then(teams => teams.length > 0).catch(() => false),
+        orca.host.call('project.list', {}).then(({ projects }) =>
+          projects.some(p => p.kind === 'git' && !p.hidden)).catch(() => false),
+        url ? (deps.fetchImpl ?? fetch)(url + '/healthz', {
+          redirect: 'error', signal: AbortSignal.timeout(5000),
+        }).then(async res => res.ok && (await res.json()).ok === true).catch(() => false) : false,
+      ])
+      return { github, claude, linear: linearReady, project, gateway: gateway && url === callsGateway }
+    })
 
     orca.panels.handle('mm.login', async (input) => {
       await startup

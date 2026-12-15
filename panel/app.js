@@ -32,6 +32,7 @@ const initialState = {
   mfaRequired: false,
   loginForm: { serverUrl: '', loginId: '', password: '', mfaToken: '' },
   showSettings: false,
+  setup: null,
   notifyTest: null,
   notifyLog: [],
   showNewDm: false,
@@ -1181,6 +1182,9 @@ function renderLogin() {
           ${state.loginLoading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <div class="setup-login">${helpLink(mattermostInstall, "Don't have a Mattermost server?")}
+        <button id="btn-setup" class="btn-secondary">Setup &amp; Help</button>
+      </div>
     </div>
   `
 }
@@ -2707,7 +2711,57 @@ function notifyLogHtml() {
     </div>`
 }
 
+const projectUrl = 'https://github.com/HasPetLTD/orca-mattermost'
+const mattermostInstall = 'https://docs.mattermost.com/deployment-guide/server/deploy-containers'
+function helpLink(url, label) {
+  return `<a href="#" data-ext-url="${escapeHtml(url)}">${escapeHtml(label)}</a>`
+}
+
+function renderSetup() {
+  const { checking, result, failed } = state.setup
+  const badge = (ready, label) =>
+    `<span class="setup-badge${ready ? ' ready' : ''}">${escapeHtml(label)}</span>`
+  const check = (key, good, bad = 'Unavailable') =>
+    result ? badge(result[key], result[key] ? good : bad) : badge(false, checking ? 'Checking…' : 'Not checked')
+  const row = (name, status, body) => `<section><div class="setup-label"><strong>${name}</strong>${status}</div>${body}</section>`
+  const { status, callsGateway, serverUrl, me } = state.conn
+  const account = { online: 'Connected', logged_out: 'Signed out', connecting: 'Connecting',
+    reconnecting: 'Reconnecting', auth_required: 'Sign in again' }
+  return `<div class="modal-backdrop" id="modal-close-bg">
+    <div class="modal setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <div class="modal-head"><span id="setup-title">Setup &amp; Help</span>
+        <button id="btn-close-setup" class="icon-btn" data-tip="Close" data-tip-key="Esc">${icon('x')}</button>
+      </div>
+      <div class="modal-body">
+        ${row('Mattermost', badge(status === 'online', account[status] || 'Offline'), `
+          ${me && serverUrl?.startsWith('https://') ? helpLink(serverUrl, serverUrl) :
+            'Use your team’s HTTPS address without the team or channel path. Browser-only SSO is unsupported.'}
+          <div>${helpLink('https://mattermost.com/', 'Mattermost')} · ${helpLink('https://docs.mattermost.com/end-user-guide/collaborate/access-your-workspace.html', 'Find your URL')} · ${helpLink(mattermostInstall, 'Host your own server')}</div>`)}
+        <div>Only Mattermost is required for chat. Check CLI sign-ins, Linear teams, Orca projects and your configured gateway. No messages are sent.</div>
+        <button class="btn-primary" id="btn-check-setup" ${checking ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check integrations'}</button>
+        ${failed ? '<div role="alert">Checks could not finish. Try again.</div>' : ''}
+        <div class="setup-list" aria-live="polite">
+          ${row('Claude Code', check('claude', 'Signed in'), `${helpLink('https://code.claude.com/docs/en/setup', 'Install Claude Code')} and run <code>claude auth login</code> for summaries and issue drafts.`)}
+          ${row('GitHub', check('github', 'Signed in'), `${helpLink('https://cli.github.com/', 'Install GitHub CLI')} and run <code>gh auth login</code>. Choose a repository where you can create issues.`)}
+          ${row('Linear', check('linear', 'Teams found', 'No teams found'), `Connect a ${helpLink('https://linear.app/settings/api', 'Linear API key')} through standard input with <code>orca linear connect</code>. ${helpLink(projectUrl + '#integrations', 'Instructions')}`)}
+          ${row('Orca agents', check('project', 'Git project found', 'No Git project'), `Open a Git project and set up your preferred agent in ${helpLink('https://orca.dev/docs', 'Orca')}. The check only looks for projects.`)}
+          ${row('Video calls', callsGateway ? check('gateway', 'Gateway online', 'Health unknown') : badge(false, 'Disabled'), `${helpLink(projectUrl + '/blob/main/docs/calls.md', 'Deploy LiveKit and the calls gateway')}. In Orca plugin settings, pair the exact Mattermost URL with a gateway you trust with your session token. Restart the plugin. The check requires <code>/healthz</code>.`)}
+        </div>
+        <div class="setup-links">${helpLink(projectUrl + '#readme', 'Documentation')} ${helpLink(projectUrl, 'GitHub')} ${helpLink(projectUrl + '/issues/new?template=bug.md', 'Report a bug')}</div>
+        <small>Remove credentials and private messages before sharing logs.</small>
+      </div>
+    </div>
+  </div>`
+}
+
+function closeSetup() {
+  state.setup = null
+  pendingFocus = 'btn-setup'
+  render()
+}
+
 function renderModals() {
+  if (state.setup) return renderSetup()
   if (state.viewer) return renderViewer()
   if (state.switcher) return renderSwitcher()
   if (state.task) return renderTaskModal()
@@ -2728,6 +2782,7 @@ function renderModals() {
             <div class="field">
               <label>Server</label>
               <div>${escapeHtml(state.conn.serverUrl)}</div>
+              <button id="btn-setup" class="btn-secondary btn-sm">Setup &amp; Help</button>
               <button id="btn-refresh" class="btn-secondary btn-sm">${icon('refresh')}Reload channels</button>
             </div>
             <div class="field">
@@ -3104,6 +3159,11 @@ function render() {
 
   const tpl = document.createElement('template')
   tpl.innerHTML = `${renderTopbar()}${renderCallBar()}${bodyHtml}${renderModals()}${renderCallOverlay()}`
+  if (state.setup) {
+    for (const node of tpl.content.children) {
+      if (node.id !== 'modal-close-bg') node.setAttribute('inert', '')
+    }
+  }
   // Icon-only controls get their tooltip text as the accessible name.
   for (const el of tpl.content.querySelectorAll('[data-tip]:not([aria-label])')) {
     if (!el.textContent.trim()) el.setAttribute('aria-label', el.dataset.tip)
@@ -3557,6 +3617,31 @@ appEl.addEventListener('click', async (ev) => {
     case 'btn-switcher':
       openSwitcher()
       break
+    case 'btn-setup':
+      state.setup = { checking: false, result: null, failed: false }
+      pendingFocus = 'btn-check-setup'
+      render()
+      break
+    case 'btn-close-setup':
+      closeSetup()
+      break
+    case 'btn-check-setup': {
+      const setup = state.setup
+      if (!setup || setup.checking) return
+      setup.checking = true
+      setup.failed = false
+      setup.result = null
+      render()
+      try {
+        setup.result = await request('mm.setupChecks')
+      } catch {
+        setup.failed = true
+      } finally {
+        setup.checking = false
+        if (state.setup === setup) render()
+      }
+      break
+    }
     case 'btn-settings':
       state.showSettings = true
       render()
@@ -3577,6 +3662,7 @@ appEl.addEventListener('click', async (ev) => {
       break
     case 'modal-close-bg':
       if (ev.target.id === 'modal-close-bg') {
+        if (state.setup) return closeSetup()
         state.showSettings = false
         state.showNewDm = false
         state.task = null
@@ -3778,6 +3864,10 @@ appEl.addEventListener('change', async (ev) => {
 })
 
 document.addEventListener('keydown', (ev) => {
+  if (state.setup) {
+    if (ev.key === 'Escape') closeSetup()
+    return
+  }
   if (state.viewer) {
     if (ev.key === 'Escape') {
       closeViewer()
@@ -4164,6 +4254,7 @@ function showToast(t) {
 
 async function openTarget(target) {
   if (!target?.channelId) return
+  state.setup = null
   state.showSettings = false
   await openChannel(target.channelId)
   if (target.rootId) await openThread(target.rootId)

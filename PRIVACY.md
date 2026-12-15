@@ -21,6 +21,11 @@ copy in the system temporary directory or your chosen destination.
 
 ## Optional integrations
 
+- **Check integrations** runs GitHub CLI and Claude Code authentication status
+  checks, lists Linear teams and visible Orca projects, and requests `/healthz`
+  on the configured gateway without a Mattermost token. The worker returns
+  only yes/no results to the panel. The tools may contact their providers.
+
 - When rendering links, the worker may request GitHub metadata through `gh`
   and Linear metadata through Orca. This discloses repository and issue identifiers.
 - Summaries and issue drafts pass discussion text to Claude CLI. Its configured
@@ -33,4 +38,5 @@ copy in the system temporary directory or your chosen destination.
   reports are off by default. Review inserted diffs and terminal text before sending.
 - Optional calls send a Mattermost session token to your trusted gateway to
   start a call. Status checks disclose invite IDs. Joining opens a browser with
-  your display name. See [calls](docs/calls.md).
+  your display name. In the example gateway, anyone with a valid invite can
+  join and view participant names. See [calls](docs/calls.md).

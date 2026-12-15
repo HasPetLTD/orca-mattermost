@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.1.1](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.1.1).
+Copy the link to [release v0.2.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.2.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -32,10 +32,18 @@ orca plugin install .
 Review the requested access and repeat the command with
 the `--approve` fingerprint only if you trust the plugin.
 
+## Connect your workspace
+
 Open Mattermost in the sidebar. Enter
 your HTTPS server URL and sign in with your email or username and password.
 An MFA code is supported when requested by the server. Browser-only SSO is
 not supported.
+
+For example, if you normally visit `https://chat.example.org/team/channels/general`,
+enter `https://chat.example.org`. Ask your administrator for your
+[workspace URL](https://docs.mattermost.com/end-user-guide/collaborate/access-your-workspace.html)
+or [deploy Mattermost with containers](https://docs.mattermost.com/deployment-guide/server/deploy-containers).
+Confirm you can sign in to that server before connecting the plugin.
 
 Chat works without GitHub, Linear, Claude or a calls server. No infrastructure
 is provided. Read the [privacy notes](PRIVACY.md) before enabling integrations.
@@ -46,6 +54,10 @@ Mattermost plugin ID with `orca plugin list` and run
 `orca plugin update <plugin-id>` using that ID.
 
 ## Features
+
+- **Setup & Help** — open it from the sign-in screen or your avatar in the
+  sidebar. Find setup guides, check optional integrations and report a bug.
+  See [how to interpret the results](#integrations).
 
 - **Account separation** — drafts, pinned threads, notification history, temporary
   attachments and worktree bindings are kept separately for each server and user.
@@ -134,14 +146,27 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
 
 ## Integrations
 
+Select **Setup & Help → Check integrations** to run read-only checks on demand.
+Green indicates that the named check passed. Gray shows an unchecked,
+unavailable or disabled integration. A CLI sign-in does not guarantee access
+to a particular repository, model or team. The project check looks for a
+visible Git project and never launches an agent. The calls check uses the
+gateway health endpoint and does not start a call. Repeat the check after changes.
+
 | Feature | Setup |
 | --- | --- |
-| GitHub previews | Install GitHub CLI and run `gh auth login` |
-| Issue drafts and summaries | Install and sign in to Claude CLI |
+| GitHub previews | Install [GitHub CLI](https://cli.github.com/) and run `gh auth login` |
+| Issue drafts and summaries | Install [Claude Code](https://code.claude.com/docs/en/setup) and run `claude auth login` |
 | GitHub Issues | Enable drafts and confirm the active github.com account with `gh auth status` |
 | Linear issues | Enable drafts and connect Linear using `orca linear connect` |
-| Agents | Configure your preferred agent and project in Orca |
-| Browser calls | Configure your own [calls gateway](docs/calls.md) |
+| Agents | Configure your preferred agent and open a Git project in [Orca](https://orca.dev/docs) |
+| Browser calls | [Deploy LiveKit, the gateway and browser room](docs/calls.md) |
+
+For Linear, generate a personal key in [Linear API settings](https://linear.app/settings/api).
+Use a private file containing only that key and run
+`orca linear connect < /path/to/private-key-file`. Keep it out of your
+repository and shell history. Remove the file after connecting. Check
+`orca linear team list` to confirm which teams are available.
 
 If commands work in a terminal but fail in the panel, check that the tools are
 on the Orca worker's PATH. For sign-in failures, check the exact server URL and
