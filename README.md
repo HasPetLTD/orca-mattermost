@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.1.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.1.0).
+Copy the link to [release v0.1.1](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.1.1).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-15)
+
+- Add three screenshots to the Orca directory showing a thread, a GitHub issue draft and agent setup.
+- Update the listing description. Plugin behavior and permissions are unchanged.
+
 ## 0.1.0 (2026-12-15)
 
 First public release of Mattermost for Orca.

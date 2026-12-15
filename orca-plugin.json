@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "mattermost",
   "name": "Mattermost for Orca",
-  "version": "0.1.0",
-  "description": "Read channels and threads, create GitHub or Linear issues, and start agents from the Orca sidebar.",
+  "version": "0.1.1",
+  "description": "Read Mattermost threads beside your code. Turn a discussion into a GitHub or Linear issue, or start an agent in a new worktree.",
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -123,5 +123,22 @@
   "cover": {
     "path": "docs/cover.webp",
     "alt": "Mattermost for Orca with the channel list and a GitHub issue draft."
-  }
+  },
+  "screenshots": [
+    {
+      "path": "docs/screenshots/thread.webp",
+      "alt": "A Mattermost thread about a CSV export bug with three replies in the Orca sidebar.",
+      "caption": "Read the report and replies together."
+    },
+    {
+      "path": "docs/screenshots/issue.webp",
+      "alt": "A GitHub draft titled Keep date filters in CSV exports with the demo/web repository selected.",
+      "caption": "Review the issue before publishing to GitHub or Linear."
+    },
+    {
+      "path": "docs/screenshots/agent.webp",
+      "alt": "The agent setup form with a project, a worktree name and instructions for a regression test.",
+      "caption": "Give an agent the thread and your instructions in a new worktree."
+    }
+  ]
 }
