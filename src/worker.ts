@@ -1,3 +1,4 @@
+import { botContext } from './bot-context'
 import { execFile } from 'node:child_process'
 import { userInfo } from 'node:os'
 import { accountPrefix } from './account'
@@ -2353,6 +2354,12 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
 
     mentions = createBotMentions(orca, {
       cli: deps.botCli,
+      context: (post, query) => withAuth(authToken => {
+        const channel = channelsById.get(post.channelId)
+        const team = channel?.teamId || selectedTeamId || ''
+        return botContext(client, serverUrl, authToken, channel, team, teams.find(t => t.id === team)?.name || '',
+          post, id => usersById.get(id)?.username || (id === me?.id ? 'owner' : id), query)
+      }),
       signedIn: () => !!me && !!token && !stopped,
       reply: (channelId, rootId, text) => withAuth(authToken =>
         client.createPost(serverUrl, authToken, channelId, text, rootId, undefined, { orca_bot_reply: true })

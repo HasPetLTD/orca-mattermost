@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-16)
+
+- Give mentioned bots the original post, earlier replies, links and file names.
+- Allow one bot-requested search for more context in the same channel or DM.
+- Show outfits from the local Orca installation on mascot avatars.
+
 ## 0.5.0 (2026-12-16)
 
 - Suggest enabled Orca bots and their aliases, including Cyrillic, at the start of sidebar posts and replies.

@@ -129,6 +129,7 @@ export type MmFileInfo = {
 }
 
 export type MmPost = {
+  deleted?: boolean
   id: string
   channelId: string
   userId: string
@@ -159,8 +160,9 @@ export type MmAttachment = {
 }
 
 export type BotRoute = { id: string; name: string; channelId: string; aliases?: string[]; disabled?: boolean }
+export type BotOutfit = { image: string; sheet: number[]; rect: number[]; at: number[]; faceRect?: number[] }
 export type BotOptions = {
-  bots: { id: string; name: string; paused: boolean; picture?: string; color?: string }[]
+  bots: { id: string; name: string; paused: boolean; picture?: string; color?: string; outfit?: BotOutfit }[]
   routes: BotRoute[]
 }
 

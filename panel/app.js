@@ -921,14 +921,22 @@ function cacheBots(bots, routes) {
   })
 }
 
+function outfitSprite(outfit, [x, y, w, h], [left, top, width, height]) {
+  const [sw, sh] = outfit.sheet
+  const style = `left:${left / 128 * 100}%;top:${top / 128 * 100}%;width:${width / 128 * 100}%;height:${height / 128 * 100}%`
+  return `<span class="bot-layer" style="${style}"><img alt="" src="${escapeHtml(outfit.image)}"
+    style="width:${sw / w * 100}%;height:${sh / h * 100}%;left:${-x / w * 100}%;top:${-y / h * 100}%"></span>`
+}
+
 function botAvatar(name, bot = state.botRoster.find(b => b.name === name)) {
   const picture = bot?.picture
   const letters = name.slice(0, 2).toUpperCase()
   const hue = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0)
   const bg = bot?.color || `hsl(${hue} 49% 36%)`
-  const face = /^data:image\/(webp|png);base64,/.test(picture)
+  const outfit = bot?.outfit
+  const face = outfit?.faceRect ? outfitSprite(outfit, outfit.faceRect, [0, 0, 128, 128]) : /^data:image\/(webp|png);base64,/.test(picture)
     ? `<img alt="" src="${escapeHtml(picture)}">` : escapeHtml(picture || letters)
-  return `<span class="bot-face" aria-hidden="true" style="background:${escapeHtml(bg)}">${face}</span>`
+  return `<span class="bot-face" aria-hidden="true" style="background:${escapeHtml(bg)}">${face}${outfit ? outfitSprite(outfit, outfit.rect, outfit.at) : ""}</span>`
 }
 
 function botMatches(query) {
@@ -2886,7 +2894,7 @@ function renderBotSettings(view) {
       <div class="modal-body">
         <section>Start your own message in any Mattermost client with<br>
           <code>@${escapeHtml(example)} What changed today?</code></section>
-        Only your new messages count while Orca is running. Each request starts a fresh bot chat with the text after the mention.
+        Only your new messages count while Orca is running. Bots receive your request, the original post and up to 10 earlier replies, including links and file names. They can search this conversation once for more context.
         <strong>Bots can use their connected tools. Everyone in the conversation can see the answer posted from your account.</strong>
         ${view.loading ? 'Loading bots…' : rows || (view.error ? '' : 'No local bots found. Create a bot in Orca first.')}
         ${view.error ? `<div role="alert">${escapeHtml(view.error)}</div>` : ''}
