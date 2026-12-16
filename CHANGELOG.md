@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-16)
+
+- Suggest enabled Orca bots and their aliases, including Cyrillic, at the start of sidebar posts and replies.
+- Show local bot pictures in suggestions, settings and replies, with colored initials as a fallback.
+
 ## 0.4.1 (2026-12-16)
 
 - Show compact agent reports and labeled bot replies in the sidebar.

@@ -160,7 +160,7 @@ export type MmAttachment = {
 
 export type BotRoute = { id: string; name: string; channelId: string; aliases?: string[]; disabled?: boolean }
 export type BotOptions = {
-  bots: { id: string; name: string; paused: boolean }[]
+  bots: { id: string; name: string; paused: boolean; picture?: string; color?: string }[]
   routes: BotRoute[]
 }
 
@@ -202,6 +202,7 @@ export {}
 declare module 'orca' {
   interface PluginRequests {
     'mm.state': { output: MmStateSnapshot }
+    'mm.botSuggestions': { output: BotOptions }
     'mm.botOptions': { output: BotOptions }
     'mm.setBotRoutes': { input: { routes: BotRoute[]; disableAll?: boolean }; output: { routes: BotRoute[] } }
     'mm.setupChecks': {

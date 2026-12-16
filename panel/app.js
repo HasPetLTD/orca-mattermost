@@ -34,6 +34,7 @@ const initialState = {
   showSettings: false,
   setup: null,
   botSettings: null,
+  botRoster: [],
   notifyTest: null,
   notifyLog: [],
   showNewDm: false,
@@ -436,7 +437,7 @@ function agentPostHtml(post) {
   if (post.orcaBotReply) {
     const reply = /^\*\*([\w-]+) · Orca\*\*\n\n([\s\S]+)$/.exec(text)
     if (reply) return `<div class="bot-answer">
-      <div class="agent-line">${icon('bot')}${escapeHtml(reply[1])}<small>Orca</small></div>
+      <div class="agent-line">${botAvatar(reply[1])}${escapeHtml(reply[1])}<small>Orca</small></div>
       ${renderMarkdown(reply[2])}</div>`
   }
   if (!/^(✅|❌|⏹)/u.test(text)) return ''
@@ -913,14 +914,49 @@ function editLastOwnPost() {
   return true
 }
 
+function cacheBots(bots, routes) {
+  state.botRoster = bots.flatMap(bot => {
+    const route = routes.find(r => r.id === bot.id && r.name === bot.name && !r.disabled)
+    return route && !bot.paused ? [{ ...route, ...bot }] : []
+  })
+}
+
+function botAvatar(name, bot = state.botRoster.find(b => b.name === name)) {
+  const picture = bot?.picture
+  const letters = name.slice(0, 2).toUpperCase()
+  const hue = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0)
+  const bg = bot?.color || `hsl(${hue} 49% 36%)`
+  const face = /^data:image\/(webp|png);base64,/.test(picture)
+    ? `<img alt="" src="${escapeHtml(picture)}">` : escapeHtml(picture || letters)
+  return `<span class="bot-face" aria-hidden="true" style="background:${escapeHtml(bg)}">${face}</span>`
+}
+
+function botMatches(query) {
+  const key = query.normalize('NFC').toLowerCase()
+  return state.botRoster.flatMap(bot => {
+    if (bot.channelId && bot.channelId !== state.activeChannelId) return []
+    return [bot.name, ...(bot.aliases || [])]
+      .filter(name => name.toLowerCase().startsWith(key))
+      .map(name => ({
+        bot, label: `@${name}`, insert: `@${name} `,
+        sub: name === bot.name ? 'Orca bot' : `Orca · @${bot.name}`,
+        rank: name.toLowerCase() === key ? 0 : name === bot.name ? 1 : 2,
+      }))
+  }).sort((a, b) => a.rank - b.rank).slice(0, 8)
+}
+
 function updateAutocomplete(el) {
   const caret = el.selectionStart
   const before = el.value.slice(0, caret)
-  const mention = before.match(/(^|\s)@([\w.-]*)$/)
+  const mention = before.match(/(^|\s)@([\p{L}\p{M}\p{N}_.-]*)$/u)
   if (mention) {
     const query = mention[2]
     const start = caret - query.length - 1
     const seq = ++acSeq
+    const bots = before.slice(0, start).trim() ? [] : botMatches(query)
+    const previous = state.ac
+    state.ac = bots.length ? { start, end: caret, items: bots, index: 0 } : null
+    if (previous || bots.length) render()
     setTimeout(async () => {
       if (seq !== acSeq) return
       const res = await request('mm.users', { query }).catch(() => ({ users: [] }))
@@ -939,9 +975,10 @@ function updateAutocomplete(el) {
       ]
         .filter(([name]) => name.startsWith(lower))
         .map(([name, sub]) => ({ label: `@${name}`, sub, insert: `@${name} ` }))
-      const items = [...users, ...specials].slice(0, 8)
+      const items = [...bots, ...users, ...specials].slice(0, 8)
       const input = document.getElementById('composer-input')
-      state.ac = items.length ? { start, end: input?.selectionStart ?? caret, items, index: 0 } : null
+      if (input?.selectionStart !== caret || input.value.slice(0, caret) !== before) return
+      state.ac = items.length ? { start, end: caret, items, index: state.ac?.index || 0 } : null
       render()
     }, 120)
     return
@@ -970,6 +1007,7 @@ function applyAutocomplete(index) {
   const ac = state.ac
   const item = ac?.items[index]
   if (!item) return
+  acSeq++
   const key = draftKey()
   const value = state.drafts[key] ?? ''
   state.drafts[key] = value.slice(0, ac.start) + item.insert + value.slice(ac.end)
@@ -2141,7 +2179,7 @@ function renderComposer(rootId) {
     ? `<div class="ac-list">${state.ac.items
         .map(
           (item, i) =>
-            `<button class="ac-item ${i === state.ac.index ? 'active' : ''}" data-ac-index="${i}">${item.userId ? avatarHtml(item.userId, item.label.slice(1), 'sm') : ''}<span class="ac-label">${escapeHtml(item.label)}</span>${item.sub ? `<span class="ac-sub">${escapeHtml(item.sub)}</span>` : ''}</button>`
+            `<button class="ac-item ${i === state.ac.index ? 'active' : ''}" data-ac-index="${i}">${item.bot ? botAvatar(item.bot.name, item.bot) : item.userId ? avatarHtml(item.userId, item.label.slice(1), 'sm') : ''}<span class="ac-label">${escapeHtml(item.label)}</span>${item.sub ? `<span class="ac-sub">${escapeHtml(item.sub)}</span>` : ''}</button>`
         )
         .join('')}</div>`
     : ''
@@ -2801,6 +2839,8 @@ async function openBots() {
   render()
   try {
     Object.assign(view, await request('mm.botOptions', undefined, { timeoutMs: 35000 }))
+    if (state.botSettings !== view) return
+    cacheBots(view.bots, view.routes)
     view.routes = view.routes.filter(r => view.bots.some(b => b.id === r.id && b.name === r.name))
     for (const route of view.routes) view.aliases[route.id] = (route.aliases || []).join(', ')
   } catch {
@@ -2827,7 +2867,7 @@ function renderBotSettings(view) {
     }
     const current = selected && !selected.disabled ? selected.channelId || 'all' : 'off'
     return `<section class="field bot-route">
-      <strong>@${escapeHtml(bot.name)}${bot.paused ? ' · Paused' : ''}</strong>
+      <strong class="bot-name">${botAvatar(bot.name, bot)}@${escapeHtml(bot.name)}${bot.paused ? ' · Paused' : ''}</strong>
       <select class="select" aria-label="Where @${escapeHtml(bot.name)} can answer" data-bot-id="${escapeHtml(bot.id)}" ${view.saving ? 'disabled' : ''}>
         ${options.map(([id, label]) => `<option value="${escapeHtml(id)}" ${id === current ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
       </select>
@@ -3237,6 +3277,7 @@ function render() {
   // so content added above (older history, late images) does not move the view.
   const viewKey = currentViewKey()
   const sameView = viewKey === lastViewKey
+  if (!sameView) { acSeq++; state.ac = null }
   const oldMsg = document.getElementById('msg-scroll')
   let fromBottom = null
   if (oldMsg && sameView) {
@@ -3738,7 +3779,8 @@ appEl.addEventListener('click', async (ev) => {
           if (!route && !aliases.length) return []
           return [{ id, name, channelId: route?.channelId || '', aliases, disabled: !route || !!route.disabled }]
         })
-        await request('mm.setBotRoutes', target.id === 'btn-disable-bots' ? { routes: [], disableAll: true } : { routes }, { timeoutMs: 35000 })
+        const saved = await request('mm.setBotRoutes', target.id === 'btn-disable-bots' ? { routes: [], disableAll: true } : { routes }, { timeoutMs: 35000 })
+        cacheBots(view.bots, saved.routes)
         if (view === state.botSettings) closeBots()
       } catch (err) {
         view.saving = false
@@ -3993,6 +4035,8 @@ appEl.addEventListener('change', async (ev) => {
     const view = state.botSettings
     const bot = view.bots.find(b => b.id === el.dataset.botId)
     if (!bot) return
+    if (state.botSettings !== view) return
+    cacheBots(view.bots, view.routes)
     view.routes = view.routes.filter(r => r.id !== bot.id)
     if (el.value !== 'off') view.routes.push({ id: bot.id, name: bot.name, channelId: el.value === 'all' ? '' : el.value })
     render()
@@ -4065,6 +4109,7 @@ appEl.addEventListener('keydown', (ev) => {
       return
     }
     if (ev.key === 'Escape') {
+      acSeq++
       state.ac = null
       render()
       return
@@ -4206,6 +4251,14 @@ async function applySession(next) {
   if (next.serverUrl && !state.loginForm.loginId) state.loginForm.serverUrl = next.serverUrl
   if (!restore) return
   const view = state
+  const roster = state.botRoster
+  void request('mm.botSuggestions', undefined, { timeoutMs: 35000 }).then(({ bots, routes }) => {
+    if (view !== state || roster !== state.botRoster) return
+    cacheBots(bots, routes)
+    const el = document.getElementById('composer-input')
+    if (el && document.activeElement === el && el.value.trimStart().startsWith('@')) updateAutocomplete(el)
+    else render()
+  }).catch(() => undefined)
   const read = key => orca.host.call('storage.get', { key: account + key }).then(r => r?.value).catch(() => null)
   const [pins, cats, drafts, workspace] = await Promise.all([
     read('pinnedThreads'), read('collapsedCats'), read('drafts'), request('mm.orcaState').catch(() => null),

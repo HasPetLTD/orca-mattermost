@@ -21,6 +21,10 @@ copy in the system temporary directory or your chosen destination.
 
 ## Optional integrations
 
+- For bot pictures the worker reads the matching local `~/.orca/bots/<name>/bot.json`,
+  an uploaded `avatar.png` or a base mascot from the installed Orca app.
+  Pictures stay local. Missing or oversized pictures fall back to initials.
+  As with people, mention search text is sent to Mattermost to look up users.
 - Bot mentions are opt-in per account, computer and bot. The worker uses
   the Orca CLI to discover bots and passes your question as an automation
   prompt through local process arguments. The bot, its configured provider
