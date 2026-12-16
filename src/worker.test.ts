@@ -1303,3 +1303,45 @@ test('a delayed bot result must belong to the manual run for this exact message'
     assert.equal(body.message, '**demo_bot · Orca**\n\ncorrect')
   } finally { await worker.deactivate() }
 })
+
+test('Cyrillic bot aliases keep channel restrictions, original names and exact question text', async () => {
+  const calls: string[][] = []
+  const { worker, post } = await loggedInWorker({}, { botCli: fakeBot(async () => 'ok', calls) })
+  try {
+    const routes = [{ ...botRoute, aliases: [' @Жора ', 'жорик', 'помощник-2'] }]
+    await worker.request('mm.setBotRoutes', { routes })
+    assert.deepEqual((await worker.request('mm.botOptions')).routes[0].aliases, ['Жора', 'жорик', 'помощник-2'])
+    const send = (id: string, message: string, channel = 'c1') =>
+      post({}, { id, user_id: 'u1', channel_id: channel, message })
+    send('1', '@жОРА, привет')
+    send('2', '@ЖОРИК: ответь')
+    send('3', '@помощник-2 тест')
+    send('4', '@demo_bot original')
+    send('5', '@жора тест', 'c2')
+    send('6', '@жора123 no')
+    await settle()
+    const prompts = () => calls.filter(a => a[1] === 'create').map(a => a.at(-1)?.split('\n').pop())
+    assert.deepEqual(prompts(), ['привет', 'ответь', 'тест', 'original'])
+    await worker.request('mm.setBotRoutes', { routes: [], disableAll: true })
+    assert.equal((await worker.request('mm.botOptions')).routes[0].disabled, true)
+    send('7', '@жора off')
+    await settle()
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    send('8', '@жора removed')
+    await settle()
+    assert.equal(prompts().length, 4)
+  } finally { await worker.deactivate() }
+})
+
+test('bot aliases reject collisions and invalid names without replacing saved settings', async () => {
+  const second = { id: 'second', name: 'other', channelId: '' }
+  const { worker } = await loggedInWorker({}, { botCli: async () => ({ bots: [botRoute, second] }) })
+  try {
+    const saved = [{ ...botRoute, aliases: ['жора'] }]
+    await worker.request('mm.setBotRoutes', { routes: saved })
+    for (const alias of ['@ЖОРА', 'OTHER', 'here', 'all', 'channel', 'wrong name', '@@bad', '-invalid', 'я'.repeat(33)]) {
+      await assert.rejects(worker.request('mm.setBotRoutes', { routes: [...saved, { ...second, aliases: [alias] }] }))
+    }
+    assert.deepEqual((await worker.request('mm.botOptions')).routes, saved)
+  } finally { await worker.deactivate() }
+})

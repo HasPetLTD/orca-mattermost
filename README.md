@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.3.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.3.0).
+Copy the link to [release v0.4.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.4.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -56,7 +56,7 @@ Mattermost plugin ID with `orca plugin list` and run
 ## Features
 
 - **Orca bot mentions** — ask a registered local bot from the desktop, web or
-  mobile Mattermost client. [Choose where it can answer](#orca-bot-mentions).
+  mobile Mattermost client using its original name or a Cyrillic or Latin alias. [Choose where it can answer](#orca-bot-mentions).
 
 - **Setup & Help** — open it from the sign-in screen or your avatar in the
   sidebar. Find setup guides, check optional integrations and report a bug.
@@ -156,11 +156,18 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
    a channel or DM for each bot, or **All channels and DMs**. Select
    **Save bot settings**. Mentions default to **Off** for every account.
    Enable them on one computer only to avoid duplicate answers.
-3. In any Mattermost client, start a new post or thread reply with the bot's
+3. Optionally enter comma-separated names under **Aliases**, for example
+   `помощник, helper, тест-2`. Save the settings. An initial `@` is optional in
+   this field. Use 1–32 letters or digits, with hyphens and underscores allowed
+   after the first character. Names are case-insensitive and must be unique
+   across local bots. The original name always works when the bot is enabled.
+   To remove aliases, clear the field and save. Disabling mentions preserves
+   saved aliases. Aliases share the bot's channel setting.
+4. In any Mattermost client, start a new post or thread reply with the bot's
    name and a question. For a bot named `helper` try `@helper What changed today?`.
    Type the name even if Mattermost does not suggest it. A real Mattermost
    user with the same name may also receive a mention.
-4. Keep Orca running and connected. The plugin watches live messages sent
+5. Keep Orca running and connected. The plugin watches live messages sent
    by your account. Other people's posts, edits, webhook posts and offline
    history do not start bots. Each mention opens a fresh bot chat. Only the
    text after the name goes to the bot, without attachments or thread history.
