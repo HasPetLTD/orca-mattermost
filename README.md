@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.5.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.5.0).
+Copy the link to [release v0.6.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.6.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -61,7 +61,8 @@ Mattermost plugin ID with `orca plugin list` and run
 
 - **Orca bot mentions** — ask a registered local bot from the desktop, web or
   mobile Mattermost client using its original name or a Cyrillic or Latin alias. Type `@` at the start
-  of a sidebar post or reply to see enabled bots, aliases and avatars. [Choose where it can answer](#orca-bot-mentions).
+  of a sidebar post or reply to see enabled bots, aliases and avatars with Orca outfits.
+  Bots can read the current thread and request one search in the same conversation. [Choose where it can answer](#orca-bot-mentions).
 
 - **Setup & Help** — open it from the sign-in screen or your avatar in the
   sidebar. Find setup guides, check optional integrations and report a bug.
@@ -177,8 +178,13 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
    user with the same name may also receive a mention.
 5. Keep Orca running and connected. The plugin watches live messages sent
    by your account. Other people's posts, edits, webhook posts and offline
-   history do not start bots. Each mention opens a fresh bot chat. Only the
-   text after the name goes to the bot, without attachments or thread history.
+   history do not start bots. Each mention opens a fresh bot chat. In a reply, the
+   plugin includes the original post and excerpts from up to ten previous
+   replies, with source links and file names. It does not download file contents.
+   If the bot needs more context, it can request one keyword search before
+   acting. The plugin starts a second run with up to five matching excerpts
+   from the same channel or DM. Only the final answer goes to Mattermost.
+   Missing context or search results may require a follow-up question.
 
 The bot can use its tools and connected accounts. Its final answer appears
 under **your Mattermost account** in the original thread, labeled with the bot

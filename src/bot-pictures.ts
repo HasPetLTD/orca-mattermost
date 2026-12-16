@@ -13,6 +13,27 @@ async function mascot(id: string, assets: string) {
   if (bytes.toString('ascii', 8, 12) === 'WEBP') return 'data:image/webp;base64,' + bytes.toString('base64')
 }
 
+// Orca ships two resolutions. Only the small atlas carries placement in
+// 128-unit mascot coordinates. Match the WebP by dimensions, not hash order.
+async function outfitFor(id: string, outfit: string, assets: string): Promise<Bot['outfit']> {
+  if (typeof outfit !== 'string' || !/^[a-z][a-z-]{0,35}$/.test(outfit)) return
+  const files = (await readdir(assets)).filter(k => k.startsWith(outfit + '-'))
+  const valid = (a: unknown, length: number): a is number[] =>
+    Array.isArray(a) && a.length === length && a.every(n => Number.isFinite(n) && Math.abs(n) <= 4096)
+  for (const file of files.filter(f => f.endsWith('.json'))) {
+    const { sheet, layers } = JSON.parse((await localFile(join(assets, file), 128000)).toString())
+    const { rect, at, faceRect } = layers?.[id] || {}
+    if (!valid(at, 4) || !valid(rect, 4) || !valid(sheet, 2)) continue
+    for (const image of files.filter(f => f.endsWith('.webp'))) {
+      const bytes = await localFile(join(assets, image), 400000)
+      if (bytes.toString('ascii', 8, 16) !== 'WEBPVP8X' ||
+        bytes.readUIntLE(24, 3) + 1 !== sheet[0] || bytes.readUIntLE(27, 3) + 1 !== sheet[1]) continue
+      return { image: 'data:image/webp;base64,' + bytes.toString('base64'), sheet, rect, at,
+        ...(valid(faceRect, 4) ? { faceRect } : {}) }
+    }
+  }
+}
+
 async function localFile(path: string, limit: number) {
   const info = await lstat(path)
   if (!info.isFile() || info.size > limit) throw Error('Invalid bot file')
@@ -52,6 +73,13 @@ export async function withPictures(bots: Bot[], root = join(homedir(), '.orca', 
       if (picture && picture.length <= remaining) {
         bot.picture = picture
         remaining -= picture.length
+        if (avatar.startsWith('mascot:') && meta.avatarOutfit) {
+          const outfit = await outfitFor(avatar.slice(7), meta.avatarOutfit, assets).catch(() => undefined)
+          if (outfit && outfit.image.length + 512 <= remaining) {
+            bot.outfit = outfit
+            remaining -= outfit.image.length + 512
+          }
+        }
         if (typeof meta.avatarColor === 'string' && /^#[a-f0-9]{6}$/i.test(meta.avatarColor)) bot.color = meta.avatarColor
       }
     } catch { /* Older installs and missing pictures use the panel's initials. */ }

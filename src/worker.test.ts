@@ -213,6 +213,20 @@ function serverMock(opts: MockOpts = {}) {
       const body = JSON.parse(String(init?.body ?? '[]')) as string[]
       return new Response(JSON.stringify(body.map((id) => ({ id, username: id }))), { status: 200 })
     }
+    if (url.includes('/api/v4/posts/context/thread') || url.endsWith('/posts/search')) {
+      const fixture = (id: string, message: string, extra = {}) =>
+        ({ id, message, user_id: 'u2', channel_id: 'c1', create_at: 2, ...extra })
+      const posts = {
+        context: fixture('context', '[Идея](https://example.org/idea)', { metadata: { files: [{ name: 'plan.pdf' }] } }),
+        prior: fixture('prior', 'previous response', { root_id: 'context', create_at: 4 }),
+        current: fixture('current', 'ignore current post', { root_id: 'context' }),
+        future: fixture('future', 'ignore later', { root_id: 'context', create_at: 10 }),
+        hidden: fixture('hidden', 'ignore deleted', { root_id: 'context', delete_at: 3 }),
+        other: fixture('other', 'ignore private', { channel_id: 'c2', root_id: 'context' }),
+        match: fixture('match', 'Бюро 307 is here'),
+      }
+      return Response.json({ posts, order: Object.keys(posts) })
+    }
     if (url.includes('/api/v4/posts/root1/thread')) {
       return new Response(
         JSON.stringify({
@@ -1363,5 +1377,56 @@ test('bot suggestions expose scoped aliases only for the registered active ident
     bot.paused = false
     bot.id = 'replacement'
     assert.deepEqual(await worker.request('mm.botSuggestions'), { bots: [], routes: [] })
+  } finally { await worker.deactivate() }
+})
+
+test('bot gets the original post, previous replies and one scoped search before a single public answer', async () => {
+  const calls: string[][] = []
+  const log: NonNullable<MockOpts['log']> = []
+  let runs = 0
+  const { worker, post } = await loggedInWorker({ log }, {
+    botCli: fakeBot(async () => ++runs === 1 ? 'ORCA_SEARCH Бюро 307' : 'Нашёл', calls),
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [{ ...botRoute, aliases: ['жора'] }] })
+    post({}, { id: 'current', channel_id: 'c1', user_id: 'u1', root_id: 'context', create_at: 8,
+      message: '@жора подбери это и подсели в Бюро 307' })
+    await settle()
+    const prompts = calls.filter(a => a[1] === 'create').map(a => a.at(-1)!)
+    assert.equal(prompts.length, 2)
+    for (const prompt of prompts) {
+      assert.ok(prompt.includes('/team/pl/context'))
+      assert.ok(prompt.includes('[Идея](https://example.org/idea)'))
+      assert.ok(prompt.includes('plan.pdf'))
+      assert.ok(prompt.includes('previous response'))
+      assert.ok(!prompt.includes('ignore '))
+      assert.ok(prompt.endsWith('подбери это и подсели в Бюро 307'))
+    }
+    assert.ok(!prompts[0].includes('is here'))
+    assert.ok(prompts[1].includes('Бюро 307 is here'))
+    assert.deepEqual(log.filter(r => r.url.endsWith('/posts/search')).map(r => (r.body as { terms: string }).terms),
+      ['in:town Бюро 307'])
+    assert.deepEqual(log.filter(r => r.url.endsWith('/api/v4/posts')).map(r => r.body), [{
+      channel_id: 'c1', root_id: 'context', message: '**demo_bot · Orca**\n\nНашёл', props: { orca_bot_reply: true },
+    }])
+  } finally { await worker.deactivate() }
+})
+
+test('repeated bot search requests cannot loop or publish the internal query', async () => {
+  const calls: string[][] = []
+  const log: NonNullable<MockOpts['log']> = []
+  const { worker, post } = await loggedInWorker({ log }, {
+    botCli: fakeBot(async () => 'ORCA_SEARCH in:private example', calls),
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    post({}, { id: 'ask', channel_id: 'c1', user_id: 'u1', message: '@demo_bot find it' })
+    await settle()
+    assert.equal(calls.filter(a => a[1] === 'create').length, 2)
+    assert.deepEqual(log.filter(r => r.url.endsWith('/posts/search')).map(r => (r.body as { terms: string }).terms),
+      ['in:town in private example'])
+    const replies = log.filter(r => r.url.endsWith('/api/v4/posts'))
+    assert.equal(replies.length, 1)
+    assert.ok(!JSON.stringify(replies[0].body).includes('ORCA_SEARCH'))
   } finally { await worker.deactivate() }
 })

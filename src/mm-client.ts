@@ -94,6 +94,7 @@ type RawFileInfo = {
 }
 
 type RawPost = {
+  delete_at?: number
   id: string
   channel_id: string
   user_id: string
@@ -198,6 +199,7 @@ export function mapPost(raw: RawPost): MmPost {
   const files = (raw.metadata?.files ?? []).map(mapFileInfo)
   return {
     id: raw.id,
+    ...(raw.delete_at ? { deleted: true } : {}),
     channelId: raw.channel_id,
     userId: raw.user_id,
     rootId: raw.root_id ?? '',
