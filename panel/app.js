@@ -2762,12 +2762,13 @@ function closeSetup() {
 }
 
 async function openBots() {
-  const view = { loading: true, bots: [], routes: [], error: '', saving: false }
+  const view = { loading: true, bots: [], routes: [], aliases: {}, error: '', saving: false }
   state.botSettings = view
   render()
   try {
     Object.assign(view, await request('mm.botOptions', undefined, { timeoutMs: 35000 }))
     view.routes = view.routes.filter(r => view.bots.some(b => b.id === r.id && b.name === r.name))
+    for (const route of view.routes) view.aliases[route.id] = (route.aliases || []).join(', ')
   } catch {
     view.error = 'Could not load local bots. Check orca bot list and try again.'
   } finally {
@@ -2790,13 +2791,18 @@ function renderBotSettings(view) {
     if (selected?.channelId && !options.some(([id]) => id === selected.channelId)) {
       options.push([selected.channelId, 'Saved channel outside this list'])
     }
-    const current = selected ? selected.channelId || 'all' : 'off'
-    return `<label class="field bot-route">
+    const current = selected && !selected.disabled ? selected.channelId || 'all' : 'off'
+    return `<section class="field bot-route">
       <strong>@${escapeHtml(bot.name)}${bot.paused ? ' · Paused' : ''}</strong>
-      <select class="select" data-bot-id="${escapeHtml(bot.id)}" ${view.saving ? 'disabled' : ''}>
+      <select class="select" aria-label="Where @${escapeHtml(bot.name)} can answer" data-bot-id="${escapeHtml(bot.id)}" ${view.saving ? 'disabled' : ''}>
         ${options.map(([id, label]) => `<option value="${escapeHtml(id)}" ${id === current ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
       </select>
-    </label>`
+      <label for="aliases-${escapeHtml(bot.id)}">Aliases · optional</label>
+      <input id="aliases-${escapeHtml(bot.id)}" class="input" data-aliases="${escapeHtml(bot.id)}"
+        placeholder="helper, помощник" spellcheck="false" autocomplete="off"
+        value="${escapeHtml(view.aliases[bot.id] || '')}" ${view.saving ? 'disabled' : ''}>
+      <small>Separate names with commas. The original name still works.</small>
+    </section>`
   }).join('')
   return `<div class="modal-backdrop" id="modal-close-bg">
     <div class="modal setup" role="dialog" aria-modal="true" aria-labelledby="bots-title">
@@ -3692,11 +3698,17 @@ appEl.addEventListener('click', async (ev) => {
       view.error = ''
       render()
       try {
-        await request('mm.setBotRoutes', { routes: target.id === 'btn-disable-bots' ? [] : view.routes }, { timeoutMs: 35000 })
+        const routes = view.bots.flatMap(({ id, name }) => {
+          const route = view.routes.find(r => r.id === id)
+          const aliases = (view.aliases[id] || '').split(',').map(a => a.trim()).filter(Boolean)
+          if (!route && !aliases.length) return []
+          return [{ id, name, channelId: route?.channelId || '', aliases, disabled: !route || !!route.disabled }]
+        })
+        await request('mm.setBotRoutes', target.id === 'btn-disable-bots' ? { routes: [], disableAll: true } : { routes }, { timeoutMs: 35000 })
         if (view === state.botSettings) closeBots()
-      } catch {
+      } catch (err) {
         view.saving = false
-        view.error = 'Could not save. Refresh the bot list and try again.'
+        view.error = err.message || 'Could not save. Refresh the bot list and try again.'
         if (view === state.botSettings) render()
       }
       break
@@ -3863,6 +3875,7 @@ appEl.addEventListener(
 
 appEl.addEventListener('input', (ev) => {
   const el = ev.target
+  if (el.dataset.aliases && state.botSettings) state.botSettings.aliases[el.dataset.aliases] = el.value
   if (el.id === 'f-url') state.loginForm.serverUrl = el.value
   if (el.id === 'f-login') state.loginForm.loginId = el.value
   if (el.id === 'f-pass') state.loginForm.password = el.value

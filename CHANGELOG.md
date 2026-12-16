@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2026-12-16)
+
+- Set multiple case-insensitive aliases for local Orca bots, including Cyrillic names.
+  Existing names and channel settings continue to work.
+
 ## 0.3.0 (2026-12-16)
 
 - Opt in to local Orca bot mentions from any Mattermost client. Choose a

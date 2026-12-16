@@ -5,7 +5,7 @@ import type { BotOptions, BotRoute, MmPost } from './protocol'
 type Bot = BotOptions['bots'][number]
 type Snapshot = { format: string; content: string; truncated: boolean }
 type Run = { id: string; automationId: string; status: string; outputSnapshot?: Snapshot | null }
-type Ask = { postId: string; channelId: string; rootId: string; bot: BotRoute; question: string }
+type Ask = { postId: string; channelId: string; rootId: string; key: string; bot: BotRoute; question: string }
 
 export async function localBots(cli: LinearRun): Promise<Bot[]> {
   const { bots } = await cli(['bot', 'list'])
@@ -15,13 +15,33 @@ export async function localBots(cli: LinearRun): Promise<Bot[]> {
     .map(({ id, name, paused }) => ({ id, name, paused: !!paused }))
 }
 
+function mentionKey(value: string) {
+  return value.normalize('NFC').toLowerCase()
+}
+
+function normalizeAliases(input: string[], used: Set<string>): string[] {
+  if (!Array.isArray(input)) throw new Error('Invalid aliases')
+  return input.map(raw => {
+    const alias = typeof raw === 'string' ? raw.trim().replace(/^@/, '').normalize('NFC') : ''
+    if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,31}$/u.test(alias)) {
+      throw new Error('Use 1–32 letters, numbers, hyphens or underscores. Start with a letter or number.')
+    }
+    const key = mentionKey(alias)
+    if (used.has(key)) throw new Error(`@${alias} is already in use or reserved.`)
+    used.add(key)
+    return alias
+  })
+}
+
 function parseAsk(post: MmPost, routes: BotRoute[]): Ask | null {
   if (!post.id || !post.channelId || post.type || post.editAt) return null
-  const match = /^@([a-z0-9_-]+)(?:[:,])?\s+([\s\S]+)$/i.exec(post.ownMessage.trim())
+  const match = /^@([\p{L}\p{M}\p{N}_-]+)[:,]?\s+([\s\S]+)$/u.exec(post.ownMessage.trim())
   if (!match || !match[2].trim()) return null
-  const bot = routes.find(b => b.name.toLowerCase() === match[1].toLowerCase() &&
-    (!b.channelId || b.channelId === post.channelId))
-  return bot ? { postId: post.id, channelId: post.channelId, rootId: post.rootId || post.id, bot, question: match[2].trim() } : null
+  const key = mentionKey(match[1])
+  const bot = routes.find(b => mentionKey(b.name) === key) ??
+    routes.find(b => b.aliases?.some(alias => mentionKey(alias) === key))
+  if (bot?.disabled || (bot?.channelId && bot.channelId !== post.channelId)) return null
+  return bot ? { key, postId: post.id, channelId: post.channelId, rootId: post.rootId || post.id, bot, question: match[2].trim() } : null
 }
 
 function answerText(run: Run) {
@@ -38,8 +58,10 @@ function answerText(run: Run) {
 // run with its own chat and a final answer tied to that exact run ID.
 async function askBot(cli: LinearRun, ask: Ask, allowed: () => boolean): Promise<string | null> {
   const { bot, question, postId } = ask
-  const available = (await localBots(cli)).some(b => !b.paused && b.id === bot.id && b.name === bot.name)
+  const roster = await localBots(cli)
+  const available = roster.some(b => !b.paused && b.id === bot.id && b.name === bot.name)
   if (!allowed()) return null
+  if (roster.some(b => b.id !== bot.id && mentionKey(b.name) === ask.key)) return null
   if (!available) return 'This bot is paused or unavailable in Orca.'
   const prompt = [
     'Answer the following request from the owner in their language. Your final answer will be posted to a shared Mattermost thread.',
@@ -111,22 +133,34 @@ export function createBotMentions(orca: OrcaWorkerApi, deps: {
     return { bots, routes }
   })
 
-  orca.panels.handle('mm.setBotRoutes', async ({ routes: input }) => {
+  orca.panels.handle('mm.setBotRoutes', async ({ routes: input, disableAll }) => {
     const owner = generation
     if (!account || !deps.signedIn()) throw new Error('Sign in first')
     const bots = input.length ? await localBots(cli).catch(() => {
       throw new Error('Could not list local bots')
     }) : []
-    const next = input.map(({ id, name, channelId }) => {
+    const used = new Set(['all', 'channel', 'here', 'everyone', ...bots.map(b => mentionKey(b.name))])
+    const next: BotRoute[] = disableAll
+      ? routes.filter(r => r.aliases?.length).map(r => ({ ...r, disabled: true }))
+      : input.map(({ id, name, channelId, aliases = [], disabled }) => {
       if (!bots.some(b => b.id === id && b.name === name) || typeof channelId !== 'string') {
         throw new Error('Bot unavailable. Refresh the list.')
       }
-      return routes.find(r => r.id === id && r.name === name && r.channelId === channelId) ?? { id, name, channelId }
+      const names = normalizeAliases(aliases, used)
+      return { id, name, channelId, ...(names.length ? { aliases: names } : {}), ...(disabled ? { disabled: true } : {}) }
     })
     if (owner !== generation) throw new Error('Account changed')
     await orca.storage.set(account + 'botRoutes', next)
     if (owner !== generation) throw new Error('Account changed')
-    routes = next
+    // Keep active requests valid when only an alias changed.
+    routes = next.map(route => {
+      const old = routes.find(r => r.id === route.id && r.name === route.name &&
+        r.channelId === route.channelId && !!r.disabled === !!route.disabled)
+      if (!old) return route
+      if (route.aliases) old.aliases = route.aliases
+      else delete old.aliases
+      return old
+    })
     return { routes }
   })
 
