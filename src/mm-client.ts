@@ -210,6 +210,7 @@ export function mapPost(raw: RawPost): MmPost {
     files,
     reactions: (raw.metadata?.reactions ?? []).map(mapReaction),
     attachments: (Array.isArray(raw.props?.attachments) ? raw.props.attachments : []).map(mapAttachment),
+    ...(raw.props?.orca_bot_reply === true ? { orcaBotReply: true } : {}),
     ownMessage: raw.message ?? '',
   }
 }

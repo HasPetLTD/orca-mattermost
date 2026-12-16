@@ -145,6 +145,8 @@ function emojiFor(name) {
 
 // Icons: paths from Lucide (https://lucide.dev, ISC license), drawn with currentColor.
 const ICON_PATHS = {
+  branch: '<path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   sparkles: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
@@ -277,7 +279,7 @@ function formatInlineMarkdown(escapedText) {
   out = out.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
   out = out.replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
   const myName = state.conn.me?.username?.toLowerCase()
-  out = out.replace(/(^|[\s(])(@[a-zA-Z0-9._-]+)/g, (_, pre, mention) => {
+  out = out.replace(/(^|[\s(])(@[\p{L}\p{M}\p{N}._-]+)/gu, (_, pre, mention) => {
     const name = mention.slice(1).toLowerCase()
     const isMe = name === myName || name === 'here' || name === 'channel' || name === 'all'
     return `${pre}<span class="mention-pill${isMe ? ' me' : ''}">${mention}</span>`
@@ -427,8 +429,40 @@ function callCardHtml(message) {
     </div>`
 }
 
+// Older reports carry only the Markdown emitted by postAgentReport.
+function agentPostHtml(post) {
+  if (!state.conn.me || post.userId !== state.conn.me.id || post.attachments?.length) return ''
+  const text = post.ownMessage || post.message
+  if (post.orcaBotReply) {
+    const reply = /^\*\*([\w-]+) · Orca\*\*\n\n([\s\S]+)$/.exec(text)
+    if (reply) return `<div class="bot-answer">
+      <div class="agent-line">${icon('bot')}${escapeHtml(reply[1])}<small>Orca</small></div>
+      ${renderMarkdown(reply[2])}</div>`
+  }
+  if (!/^(✅|❌|⏹)/u.test(text)) return ''
+  const [head, ...lines] = text.split('\n')
+  const match = /^(✅|❌|⏹)\uFE0F? Agent(?: \*\*([^*]+)\*\*)? (finished|failed|stopped)(?:: (.*))?$/u.exec(head)
+  if (!match) return ''
+  const [, mark, agent, outcome, title] = match
+  const [symbol, glyph] = { finished: ['✅', 'check'], failed: ['❌', 'x'], stopped: ['⏹', 'pause'] }[outcome]
+  if (mark !== symbol) return ''
+  const work = /^Worktree: `([^`]+)` \((.+)\) · (\d+ (?:s|min|h \d+ min))$/.exec(lines[0] || '')
+  if (work) lines.shift()
+  const branch = work && (work[1] === work[2] ? work[1] : `${work[1]} (${work[2]})`)
+  return `<div class="agent-report ${outcome}">
+    <div class="agent-line">
+      <span class="agent-status">${icon(glyph)}</span>
+      <span>${agent ? escapeHtml(agent) : 'Agent'} ${outcome}</span>
+      ${work ? `<time>${escapeHtml(work[3])}</time>` : ''}
+    </div>
+    ${title ? `<div class="agent-title">${renderMarkdown(title)}</div>` : ''}
+    ${work ? `<div class="agent-branch">${icon('branch')}<span>${escapeHtml(branch)}</span></div>` : ''}
+    ${lines.length ? renderMarkdown(lines.join('\n')) : ''}
+  </div>`
+}
+
 function postBodyHtml(post) {
-  return postBodyHtmlInner(post) + callCardHtml(post.message)
+  return (agentPostHtml(post) || postBodyHtmlInner(post)) + callCardHtml(post.message)
 }
 
 function postBodyHtmlInner(post) {
@@ -2013,7 +2047,7 @@ function renderPostCard(post, prevPost, options = {}) {
   const filesHtml = renderFiles(post)
   const threadLink =
     !options.inThread && !post.rootId && post.replyCount > 0
-      ? `<button class="thread-link" data-open-thread="${escapeHtml(post.id)}">${icon('message')}${post.replyCount} ${pluralReplies(post.replyCount)}</button>`
+      ? `<button class="thread-link" data-open-thread="${escapeHtml(post.id)}">${icon('message')}${post.replyCount} ${pluralReplies(post.replyCount)}${icon('chevronRight')}</button>`
       : ''
 
   return `

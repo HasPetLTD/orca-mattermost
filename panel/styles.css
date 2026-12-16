@@ -2080,14 +2080,50 @@ button.nlog-row:hover { background: var(--surface-hover); }
 .new-line { color: var(--warning); }
 .new-line::before, .new-line::after { background: color-mix(in srgb, var(--warning) 40%, var(--bg)); }
 .thread-link {
-  margin: 8px 0 0;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--surface);
+  margin: 2px 0 0 -5px;
+  padding: 4px 5px;
+  border-radius: 7px;
+  background: transparent;
   color: var(--accent);
   font-size: 12px;
 }
-.thread-link:hover:not(:disabled) { background: var(--surface-hover); }
+.thread-link:hover:not(:disabled) { background: var(--accent-soft); }
+.thread-link .ic:last-child { opacity: .7; width: 12px; }
+.agent-report, .bot-answer {
+  display: grid;
+  gap: 5px;
+  margin: 4px 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.agent-report { --outcome: var(--success); }
+.agent-report.failed { --outcome: var(--danger); }
+.agent-report.stopped { --outcome: var(--warning); }
+.agent-line, .agent-branch { display: flex; align-items: center; gap: 7px; }
+.agent-line { font-size: 12px; font-weight: 600; }
+.agent-status {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--outcome);
+  background: color-mix(in srgb, var(--outcome) 15%, var(--bg));
+}
+.agent-status .ic { width: 12px; height: 12px; stroke-width: 2.6; }
+.agent-line time, .agent-line small, .agent-branch { font-size: 11px; font-weight: 400; color: var(--muted); }
+.agent-line time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.agent-branch .ic { width: 13px; height: 13px; flex: none; }
+.agent-branch span { font-family: ui-monospace, monospace; }
+.bot-answer { background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
+.bot-answer .agent-line { color: var(--accent); }
+.bot-answer .agent-line .ic { width: 16px; height: 16px; }
+.post-body .mention-pill:not(.me) { background: var(--accent-soft); border-radius: 5px; padding: 1px 4px; }
 .reaction { border-radius: 999px; background: var(--surface); border-color: transparent; }
 .reaction.mine { background: var(--accent-soft); color: var(--accent); }
 .post-body pre { border-radius: var(--radius); }
