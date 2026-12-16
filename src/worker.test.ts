@@ -1221,6 +1221,8 @@ test('only fresh own mentions in the enabled channel reach a registered local bo
     post({}, { ...cmd, id: 'disabled' })
     await settle()
     assert.equal(calls.length, 0)
+    assert.deepEqual(await worker.request('mm.botSuggestions'), { bots: [], routes: [] })
+    assert.equal(calls.length, 0)
     const opts = await worker.request('mm.botOptions')
     assert.deepEqual(opts, { routes: [], bots: [{ id: 'registered', name: 'demo_bot', paused: false }] })
     await worker.request('mm.setBotRoutes', { routes: [botRoute] })
@@ -1324,6 +1326,7 @@ test('Cyrillic bot aliases keep channel restrictions, original names and exact q
     assert.deepEqual(prompts(), ['привет', 'ответь', 'тест', 'original'])
     await worker.request('mm.setBotRoutes', { routes: [], disableAll: true })
     assert.equal((await worker.request('mm.botOptions')).routes[0].disabled, true)
+    assert.deepEqual(await worker.request('mm.botSuggestions'), { bots: [], routes: [] })
     send('7', '@жора off')
     await settle()
     await worker.request('mm.setBotRoutes', { routes: [botRoute] })
@@ -1343,5 +1346,22 @@ test('bot aliases reject collisions and invalid names without replacing saved se
       await assert.rejects(worker.request('mm.setBotRoutes', { routes: [...saved, { ...second, aliases: [alias] }] }))
     }
     assert.deepEqual((await worker.request('mm.botOptions')).routes, saved)
+  } finally { await worker.deactivate() }
+})
+
+test('bot suggestions expose scoped aliases only for the registered active identity', async () => {
+  const bot = { ...botRoute, paused: false }
+  const { worker } = await loggedInWorker({}, { botCli: async () => ({ bots: [bot] }) })
+  try {
+    const routes = [{ ...botRoute, aliases: ['Жора'] }]
+    await worker.request('mm.setBotRoutes', { routes })
+    const options = await worker.request('mm.botSuggestions')
+    assert.deepEqual(options.routes, routes)
+    assert.equal(options.bots[0].name, bot.name)
+    bot.paused = true
+    assert.deepEqual(await worker.request('mm.botSuggestions'), { bots: [], routes: [] })
+    bot.paused = false
+    bot.id = 'replacement'
+    assert.deepEqual(await worker.request('mm.botSuggestions'), { bots: [], routes: [] })
   } finally { await worker.deactivate() }
 })

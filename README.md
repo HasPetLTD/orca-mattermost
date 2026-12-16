@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.4.1](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.4.1).
+Copy the link to [release v0.5.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.5.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -60,7 +60,8 @@ Mattermost plugin ID with `orca plugin list` and run
   highlighted. [Preview both themes](docs/screenshots/agent-reports.png).
 
 - **Orca bot mentions** — ask a registered local bot from the desktop, web or
-  mobile Mattermost client using its original name or a Cyrillic or Latin alias. [Choose where it can answer](#orca-bot-mentions).
+  mobile Mattermost client using its original name or a Cyrillic or Latin alias. Type `@` at the start
+  of a sidebar post or reply to see enabled bots, aliases and avatars. [Choose where it can answer](#orca-bot-mentions).
 
 - **Setup & Help** — open it from the sign-in screen or your avatar in the
   sidebar. Find setup guides, check optional integrations and report a bug.
@@ -167,6 +168,9 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
    across local bots. The original name always works when the bot is enabled.
    To remove aliases, clear the field and save. Disabling mentions preserves
    saved aliases. Aliases share the bot's channel setting.
+   The sidebar suggests active bots for the current channel or DM. Pick a
+   name with a click, Tab or Enter, then type your question. Other clients
+   accept the same names but do not get these local suggestions.
 4. In any Mattermost client, start a new post or thread reply with the bot's
    name and a question. For a bot named `helper` try `@helper What changed today?`.
    Type the name even if Mattermost does not suggest it. A real Mattermost

@@ -1,3 +1,4 @@
+import { withPictures } from './bot-pictures'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { defaultLinearRun, type LinearRun } from './linear'
 import type { BotOptions, BotRoute, MmPost } from './protocol'
@@ -125,13 +126,20 @@ export function createBotMentions(orca: OrcaWorkerApi, deps: {
     if (Array.isArray(ids)) seen = ids as string[]
   }
 
-  orca.panels.handle('mm.botOptions', async () => {
+  async function options(enabledOnly: boolean) {
     const owner = generation
     if (!account || !deps.signedIn()) throw new Error('Sign in first')
-    const bots = await localBots(cli).catch(() => { throw new Error('Could not list local bots. Check orca bot list.') })
+    const selected = routes.filter(r => !enabledOnly || !r.disabled)
+    if (enabledOnly && !selected.length) return { bots: [], routes: [] }
+    const roster = await localBots(cli).catch(() => { throw new Error('Could not list local bots. Check orca bot list.') })
     if (owner !== generation) throw new Error('Account changed')
-    return { bots, routes }
-  })
+    const bots = await withPictures(roster.filter(b => !enabledOnly ||
+      (!b.paused && selected.some(r => r.id === b.id && r.name === b.name))))
+    if (owner !== generation) throw new Error('Account changed')
+    return { bots, routes: selected.filter(r => bots.some(b => b.id === r.id && b.name === r.name)) }
+  }
+  orca.panels.handle('mm.botOptions', () => options(false))
+  orca.panels.handle('mm.botSuggestions', () => options(true))
 
   orca.panels.handle('mm.setBotRoutes', async ({ routes: input, disableAll }) => {
     const owner = generation
