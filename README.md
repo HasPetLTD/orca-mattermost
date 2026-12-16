@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.4.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.4.0).
+Copy the link to [release v0.4.1](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.4.1).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -54,6 +54,10 @@ Mattermost plugin ID with `orca plugin list` and run
 `orca plugin update <plugin-id>` using that ID.
 
 ## Features
+
+- **Agent reports** — see the outcome, elapsed time and worktree together in
+  the sidebar. Bot replies show the bot name, and Cyrillic mentions are
+  highlighted. [Preview both themes](docs/screenshots/agent-reports.png).
 
 - **Orca bot mentions** — ask a registered local bot from the desktop, web or
   mobile Mattermost client using its original name or a Cyrillic or Latin alias. [Choose where it can answer](#orca-bot-mentions).

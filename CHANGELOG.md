@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2026-12-16)
+
+- Show compact agent reports and labeled bot replies in the sidebar.
+- Highlight Cyrillic mentions and simplify thread links.
+
 ## 0.4.0 (2026-12-16)
 
 - Set multiple case-insensitive aliases for local Orca bots, including Cyrillic names.

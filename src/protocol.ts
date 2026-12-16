@@ -143,6 +143,7 @@ export type MmPost = {
   reactions: MmReaction[]
   /** Bot message attachments (alerts, CI). `message` also holds their text for previews and notifications. */
   attachments: MmAttachment[]
+  orcaBotReply?: boolean
   /** The message text without the attachment text. */
   ownMessage: string
 }

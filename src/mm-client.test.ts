@@ -30,3 +30,10 @@ test('mapPost shows the text of message attachments from bots', () => {
   assert.deepEqual(post.attachments[0].fields, [{ title: 'Severity', value: 'critical', short: false }])
   assert.equal(post.attachments[1].text, 'Resolved: disk')
 })
+
+test('only explicit Orca reply metadata sets the bot reply marker', () => {
+  const raw = { id: 'p', user_id: 'me', channel_id: 'c', message: '**demo · Orca**\n\nAnswer' }
+  assert.equal(mapPost(raw).orcaBotReply, undefined)
+  assert.equal(mapPost({ ...raw, props: { orca_bot_reply: true } }).orcaBotReply, true)
+  assert.equal(mapPost({ ...raw, props: { orca_bot_reply: 'false' } }).orcaBotReply, undefined)
+})
