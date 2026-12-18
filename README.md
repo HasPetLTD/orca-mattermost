@@ -18,7 +18,7 @@ start an agent in a new worktree from the Orca sidebar.
 
 This independent community plugin requires Orca 1.4.259 or newer.
 
-Copy the link to [release v0.6.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.6.0).
+Copy the link to [release v0.7.0](https://github.com/HasPetLTD/orca-mattermost/releases/tag/v0.7.0).
 In Orca, open **Settings → Plugins → Add plugin → From a Git URL**,
 paste the release URL and choose **Install**.
 
@@ -62,6 +62,7 @@ Mattermost plugin ID with `orca plugin list` and run
 - **Orca bot mentions** — ask a registered local bot from the desktop, web or
   mobile Mattermost client using its original name or a Cyrillic or Latin alias. Type `@` at the start
   of a sidebar post or reply to see enabled bots, aliases and avatars with Orca outfits.
+  Continue with replies or quoted alerts in the same thread. Send `stop` or `стоп` to end the conversation.
   Bots can read the current thread and request one search in the same conversation. [Choose where it can answer](#orca-bot-mentions).
 
 - **Setup & Help** — open it from the sign-in screen or your avatar in the
@@ -176,9 +177,22 @@ Icons come from [Lucide](https://lucide.dev). See [third-party notices](THIRD_PA
    name and a question. For a bot named `helper` try `@helper What changed today?`.
    Type the name even if Mattermost does not suggest it. A real Mattermost
    user with the same name may also receive a mention.
-5. Keep Orca running and connected. The plugin watches live messages sent
+5. After the first question, your subsequent messages in that thread go to
+   the same bot automatically. This includes quotes and alert cards. Even a
+   reply meant for another reader can reach the bot. A leading mention of
+   another enabled bot switches the conversation. A message starting with
+   an unrelated @name is skipped.
+6. Send a standalone `stop`, `стоп` or `не отвечай больше` in the thread
+   to stop automatic replies, including pending ones. A quoted command does
+   not stop or switch the bot. Previously started work may still run.
+   Mention the bot again to resume after a stop, sign-out or disabling it.
+   A normal Orca restart restores up to 256 active conversations. When
+   upgrading from 0.6.0, a new reply can resume a thread if its root is
+   among the last 256 recorded requests and the original bot reply can
+   be verified. Old messages are never replayed as new requests.
+7. Keep Orca running and connected. The plugin watches live messages sent
    by your account. Other people's posts, edits, webhook posts and offline
-   history do not start bots. Each mention opens a fresh bot chat. In a reply, the
+   history do not start bots. Each request opens a fresh bot chat. In a reply, the
    plugin includes the original post and excerpts from up to ten previous
    replies, with source links and file names. It does not download file contents.
    If the bot needs more context, it can request one keyword search before
