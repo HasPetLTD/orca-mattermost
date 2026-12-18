@@ -2894,7 +2894,9 @@ function renderBotSettings(view) {
       <div class="modal-body">
         <section>Start your own message in any Mattermost client with<br>
           <code>@${escapeHtml(example)} What changed today?</code></section>
-        Only your new messages count while Orca is running. Bots receive your request, the original post and up to 10 earlier replies, including links and file names. They can search this conversation once for more context.
+        Your later replies and quotes in that thread go to the same bot automatically, even after Orca restarts.
+        Send <code>stop</code> or <code>стоп</code> to end the conversation.
+        Bots receive the original post and up to 10 earlier replies, including alerts, links and file names. They can search this conversation once for more context.
         <strong>Bots can use their connected tools. Everyone in the conversation can see the answer posted from your account.</strong>
         ${view.loading ? 'Loading bots…' : rows || (view.error ? '' : 'No local bots found. Create a bot in Orca first.')}
         ${view.error ? `<div role="alert">${escapeHtml(view.error)}</div>` : ''}

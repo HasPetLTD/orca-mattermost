@@ -129,7 +129,7 @@ function mapAttachment(a: RawMessageAttachment): MmAttachment {
     titleLink: a.title_link ?? '',
     text: a.text || (a.title || a.pretext ? '' : (a.fallback ?? '')),
     fields: (a.fields ?? [])
-      .filter((f) => f.title || f.value)
+      .filter((f) => f.title || (f.value != null && f.value !== ''))
       .map((f) => ({ title: f.title ?? '', value: String(f.value ?? ''), short: Boolean(f.short) })),
     footer: a.footer ?? '',
   }
@@ -141,10 +141,12 @@ export function attachmentsText(list: RawMessageAttachment[] | undefined): strin
     .map((a) => {
       const title = a.title ? (a.title_link ? `[${a.title}](${a.title_link})` : a.title) : ''
       const fields = (a.fields ?? [])
-        .filter((f) => f.title || f.value)
+        .filter((f) => f.title || (f.value != null && f.value !== ''))
         .map((f) => `**${f.title ?? ''}:** ${String(f.value ?? '')}`)
       const parts = [a.pretext, a.author_name, title && `**${title}**`, a.text, ...fields].filter(Boolean)
-      return (parts.length ? parts : [a.fallback ?? '']).join('\n')
+      if (a.fallback && !parts.includes(a.fallback)) parts.push(a.fallback)
+      if (a.footer) parts.push(a.footer)
+      return parts.join('\n')
     })
     .filter(Boolean)
     .join('\n\n')

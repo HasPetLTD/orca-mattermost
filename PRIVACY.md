@@ -28,12 +28,16 @@ copy in the system temporary directory or your chosen destination.
 - Bot mentions are opt-in per account, computer and bot. The worker uses
   the Orca CLI to discover bots and passes your question and context
   as an automation prompt through local process arguments. This can include
-  other participants’ messages, author names, links and file names from the
+  your later replies in that thread even without another mention, quoted
+  messages, alert cards, other participants’ messages, names, links and file names from the
   original post and up to ten earlier replies. The bot can request one
   Mattermost search. The plugin filters results by channel ID and passes up
   to five excerpts from the same conversation to a second bot run.
   The bot, its configured provider and tools can process this information. Orca may retain bot chat
-  history. The plugin stores routing preferences, bot aliases and up to 256 recent
+  history. To resume after restart, the plugin keeps channel, thread and bot
+  identifiers, bot names and timestamps locally for up to 256 conversations
+  per account. It does not save message text for this purpose. Send `stop`
+  or `стоп` in the thread to clear its association. The plugin stores routing preferences, bot aliases and up to 256 recent
   request post IDs locally. It sends the answer back to the same Mattermost
   thread under your account without a preview or further confirmation.
 

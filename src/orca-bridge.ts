@@ -232,7 +232,7 @@ export function createOrcaBridge(deps: BridgeDeps) {
       task.linearIssue ? `Linear: ${task.linearIssue}` : '',
     ].filter(Boolean)
     const message = [`${head}${title}${where}`, ...extra].join('\n')
-    await client.createPost(session.serverUrl, session.token, task.channelId, message, task.rootId)
+    await client.createPost(session.serverUrl, session.token, task.channelId, message, task.rootId, undefined, { orca_generated: true })
     if (task.linearIssue) {
       const team = deps.getTeamName()
       const link = team ? `${session.serverUrl}/${team}/pl/${task.rootId}` : ''

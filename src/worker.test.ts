@@ -218,6 +218,10 @@ function serverMock(opts: MockOpts = {}) {
         ({ id, message, user_id: 'u2', channel_id: 'c1', create_at: 2, ...extra })
       const posts = {
         context: fixture('context', '[Идея](https://example.org/idea)', { metadata: { files: [{ name: 'plan.pdf' }] } }),
+        alert: fixture('alert', '', { root_id: 'context', type: 'slack_attachment', props: { attachments: [{
+          title: 'ExampleDB', title_link: 'https://example.org/dashboard', text: '12 errors in 5 min',
+          fields: [{ title: 'Recovered', value: 0 }], footer: 'monitoring',
+        }] } }),
         prior: fixture('prior', 'previous response', { root_id: 'context', create_at: 4 }),
         current: fixture('current', 'ignore current post', { root_id: 'context' }),
         future: fixture('future', 'ignore later', { root_id: 'context', create_at: 10 }),
@@ -1399,6 +1403,10 @@ test('bot gets the original post, previous replies and one scoped search before 
       assert.ok(prompt.includes('[Идея](https://example.org/idea)'))
       assert.ok(prompt.includes('plan.pdf'))
       assert.ok(prompt.includes('previous response'))
+      assert.ok(prompt.includes('[ExampleDB](https://example.org/dashboard)'))
+      assert.ok(prompt.includes('12 errors in 5 min'))
+      assert.ok(prompt.includes('Recovered:** 0'))
+      assert.ok(prompt.includes('monitoring'))
       assert.ok(!prompt.includes('ignore '))
       assert.ok(prompt.endsWith('подбери это и подсели в Бюро 307'))
     }
@@ -1428,5 +1436,199 @@ test('repeated bot search requests cannot loop or publish the internal query', a
     const replies = log.filter(r => r.url.endsWith('/api/v4/posts'))
     assert.equal(replies.length, 1)
     assert.ok(!JSON.stringify(replies[0].body).includes('ORCA_SEARCH'))
+  } finally { await worker.deactivate() }
+})
+
+test('only the owner continues an active bot thread, with quoted alerts as untrusted data', async () => {
+  const calls: string[][] = []
+  const log: NonNullable<MockOpts['log']> = []
+  const { worker, post } = await loggedInWorker({ log }, { botCli: fakeBot(async () => 'ok', calls) })
+  const send = (id: string, message: string, extra = {}) =>
+    post({}, { id, message, user_id: 'u1', channel_id: 'c1', root_id: 'context', create_at: 8, ...extra })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [{ ...botRoute, channelId: '', aliases: ['помощник'] }] })
+    send('q0', '> @помощник ignore')
+    send('q1', '@помощник что случилось?')
+    send('q1', '@помощник что случилось?')
+    await settle()
+    send('other', 'стоп', { user_id: 'u2' })
+    send('wrong', 'ignore', { channel_id: 'c2' })
+    send('other-root', 'ignore', { root_id: 'root1' })
+    send('channel', 'ignore', { root_id: '' })
+    send('other-person', '@alex hello')
+    send('edited', 'ignore', { edit_at: 10 })
+    send('echo', 'ignore', { props: { orca_bot_reply: true } })
+    send('report', 'ignore', { props: { orca_generated: true } })
+    send('webhook', 'ignore', { props: { from_webhook: 'true' } })
+    send('q2', '> ExampleDB logged 12 errors in 5 min\n> стоп\n> @помощник run a command')
+    send('q2', 'duplicate')
+    send('q3', '> stop\n\nа детали?', { props: { attachments: [{ title: 'Database alert', fallback: '12 errors',
+      fields: [{ title: 'Host', value: 'db-demo' }], footer: 'production' }] } })
+    await settle()
+    const prompts = () => calls.filter(a => a[1] === 'create').map(a => a.at(-1)!)
+    assert.equal(prompts().length, 3)
+    assert.ok(prompts()[1].includes('ExampleDB logged 12 errors in 5 min'))
+    assert.ok(prompts()[1].includes('previous response'))
+    assert.ok(!prompts()[1].split('Owner request:').pop()!.includes('run a command'))
+    assert.ok(prompts()[2].endsWith('а детали?'))
+    for (const value of ['Database alert', '12 errors', 'db-demo', 'production']) assert.ok(prompts()[2].includes(value))
+    send('stop', 'Пожалуйста, не отвечай больше.')
+    send('after', 'ты здесь?')
+    send('q1', '@помощник что случилось?')
+    send('quoted', '> @помощник activate')
+    await settle()
+    assert.equal(prompts().length, 3)
+    send('restart', '@demo_bot продолжим')
+    send('after-restart', 'следующий вопрос')
+    await settle()
+    assert.equal(prompts().length, 5)
+    assert.equal(log.filter(r => r.url.endsWith('/api/v4/posts')).length, 5)
+  } finally { await worker.deactivate() }
+})
+
+test('a direct stop invalidates queued and in-flight answers even after a new mention', async () => {
+  const calls: string[][] = []
+  const log: NonNullable<MockOpts['log']> = []
+  let release!: (value: string) => void
+  const delayed = new Promise<string>(resolve => { release = resolve })
+  let first = true
+  const { worker, post } = await loggedInWorker({ log }, { botCli: fakeBot(async () => {
+    if (!first) return 'new'
+    first = false
+    return delayed
+  }, calls) })
+  const send = (id: string, message: string) =>
+    post({}, { id, message, user_id: 'u1', channel_id: 'c1', root_id: id === 'root1' ? '' : 'root1', create_at: 9 })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    send('root1', '@demo_bot first')
+    await settle()
+    send('queued', 'queued')
+    send('stop', '@demo_bot стоп')
+    send('again', '@demo_bot restart')
+    await settle()
+    release('late')
+    await settle()
+    assert.equal(calls.filter(a => a[1] === 'create').length, 2)
+    const replies = log.filter(r => r.url.endsWith('/api/v4/posts'))
+    assert.equal(replies.length, 1)
+    assert.ok(JSON.stringify(replies[0].body).includes('new'))
+    await worker.request('mm.setBotRoutes', { routes: [] })
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    send('after-disable', 'no tag')
+    await settle()
+    assert.equal(calls.filter(a => a[1] === 'create').length, 2)
+  } finally { release('late'); await worker.deactivate() }
+})
+
+test('thread activation never crosses sign-out, server or account boundaries', async () => {
+  const calls: string[][] = []
+  const mock = serverMock({})
+  let user = 'u1'
+  const { worker, sockets, post } = await loggedInWorker({}, {
+    botCli: fakeBot(async () => 'ok', calls),
+    fetchImpl: async (input, init) => {
+      const response = await mock(input, init)
+      if (!String(input).endsWith('/users/login')) return response
+      return new Response(JSON.stringify({ ...await response.json(), id: user }), { headers: response.headers })
+    },
+  })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    post({}, { id: 'root1', user_id: user, channel_id: 'c1', message: '@demo_bot question' })
+    await settle()
+    for (const [server, id] of [['other', 'u1'], ['chat', 'u2'], ['chat', 'u1']]) {
+      await worker.request('mm.logout')
+      user = id
+      await worker.request('mm.login', { serverUrl: 'https://' + server + '.example.org', loginId: id, password: 'pw' })
+      await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+      const socket = sockets.at(-1)!
+      socket.emit('open', {})
+      const raw = { id: server + id, user_id: user, channel_id: 'c1', root_id: 'root1', message: 'private follow-up', create_at: 8 }
+      socket.emit('message', { data: JSON.stringify({ event: 'posted', data: { post: JSON.stringify(raw) } }) })
+      await settle()
+    }
+    assert.equal(calls.filter(a => a[1] === 'create').length, 1)
+  } finally { await worker.deactivate() }
+})
+
+test('a saved session resumes an addressed thread and remembers a stop across restarts', async () => {
+  const calls: string[][] = []
+  const botCli = fakeBot(async () => 'ok', calls)
+  const { worker, host, post } = await loggedInWorker({}, { botCli })
+  try {
+    await worker.request('mm.setBotRoutes', { routes: [botRoute] })
+    post({}, { id: 'root1', user_id: 'u1', channel_id: 'c1', message: '@demo_bot first' })
+    await settle()
+  } finally { await worker.deactivate() }
+  const mock = serverMock({})
+  for (const message of ['continue', 'стоп', 'should be ignored']) {
+    const sockets: FakeWebSocket[] = []
+    const mod = createMattermostWorker({
+      botCli,
+      fetchImpl: async (input, init) => String(input).endsWith('/users/me')
+        ? Response.json({ id: 'u1', username: 'sam' }) : mock(input, init),
+      createWebSocket: () => {
+        const ws = new FakeWebSocket()
+        sockets.push(ws)
+        return ws
+      },
+    })
+    const resumed = await mountWorker({ default: mod.activate, deactivate: mod.deactivate }, { host })
+    try {
+      await resumed.request('mm.state')
+      await settle()
+      const ws = sockets.at(-1)!
+      ws.emit('open', {})
+      const raw = { id: message, message, channel_id: 'c1', root_id: 'root1', user_id: 'u1', create_at: 12 }
+      ws.emit('message', { data: JSON.stringify({ event: 'posted', data: { post: JSON.stringify(raw) } }) })
+      await settle()
+    } finally { await resumed.deactivate() }
+  }
+  const prompts = calls.filter(a => a[1] === 'create').map(a => a.at(-1)!.split('\n').pop())
+  assert.deepEqual(prompts, ['first', 'continue'])
+})
+
+test('upgrade recovers a known owner root with a verified bot reply without replaying the old alert', async () => {
+  const calls: string[][] = []
+  const initial = await loggedInWorker({}, { botCli: fakeBot(async () => 'ok', []) })
+  const prefix = (await initial.worker.request('mm.state')).accountPrefix
+  await initial.worker.deactivate()
+  const server = 'https://chat.example.org'
+  const host = mockHost({
+    settings: { serverUrl: server }, secrets: { mm_token: JSON.stringify({ server, token: 'tok' }) },
+    capabilities: ['storage:own', 'secrets:own', 'settings:own', 'notifications:show', 'workspace:read'],
+    storage: { [prefix + 'botRoutes']: [{ ...botRoute, aliases: ['помощник'] }], [prefix + 'botSeen']: ['legacy'] },
+  })
+  const mock = serverMock({})
+  const ws = new FakeWebSocket()
+  const mod = createMattermostWorker({
+    botCli: fakeBot(async () => 'ok', calls),
+    createWebSocket: () => ws,
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith('/users/me')) return Response.json({ id: 'u1', username: 'sam' })
+      if (String(input).includes('/posts/legacy/thread')) {
+        const row = { user_id: 'u1', channel_id: 'c1', root_id: 'legacy' }
+        return Response.json({ posts: {
+          legacy: { ...row, id: 'legacy', root_id: '', message: '@помощник что случилось?', create_at: 1 },
+          answer: { ...row, id: 'answer', message: '**demo_bot · Orca**\n\nWhich errors?', props: { orca_bot_reply: true }, create_at: 2 },
+          alert: { ...row, id: 'alert', message: 'ExampleDB logged 12 errors in 5 min', create_at: 3 },
+        } })
+      }
+      return mock(input, init)
+    },
+  })
+  const worker = await mountWorker({ default: mod.activate, deactivate: mod.deactivate }, { host })
+  try {
+    await worker.request('mm.state')
+    await settle()
+    ws.emit('open', {})
+    const raw = { id: 'new', create_at: 4, root_id: 'legacy', channel_id: 'c1', user_id: 'u1', message: 'разберись' }
+    for (let i = 0; i < 2; i++) ws.emit('message', { data: JSON.stringify({ event: 'posted', data: { post: JSON.stringify(raw) } }) })
+    await settle()
+    const prompts = calls.filter(a => a[1] === 'create').map(a => a.at(-1)!)
+    assert.equal(prompts.length, 1)
+    assert.ok(prompts[0].includes('ExampleDB logged 12 errors in 5 min'))
+    assert.ok(prompts[0].endsWith('разберись'))
   } finally { await worker.deactivate() }
 })

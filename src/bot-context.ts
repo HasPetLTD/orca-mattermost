@@ -8,7 +8,7 @@ export async function botContext(client: MattermostClient, server: string, token
   author: (id: string) => string, query?: string): Promise<string> {
   const root = post.rootId || post.id
   const link = (id: string) => teamName ? `${server}/${teamName}/pl/${id}` : id
-  const eligible = (p: MmPost) => p.channelId === post.channelId && !p.deleted && !p.type &&
+  const eligible = (p: MmPost) => p.channelId === post.channelId && !p.deleted && (!p.type || p.type === 'slack_attachment') &&
     p.id !== post.id && p.createAt <= post.createAt && p.editAt <= post.createAt
   const excerpt = (p: MmPost, size: number) => ({
     source: link(p.id), author: author(p.userId), time: p.createAt,

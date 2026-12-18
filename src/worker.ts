@@ -1137,7 +1137,8 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
       const senderName = String(msg.data.sender_name ?? '').replace(/^@/, '') || author?.displayName || 'Mattermost'
       const isSelf = me?.id === post.userId
       const props = rawPost.props as Record<string, unknown> | undefined
-      if (isSelf && !props?.from_webhook && !props?.orca_bot_reply && !props?.override_username && !rawPost.delete_at) {
+      if (isSelf && !props?.from_webhook && !props?.orca_bot_reply && !props?.override_username && !props?.[CALL_PROP] &&
+          !props?.orca_generated && !rawPost.delete_at) {
         mentions.posted(post)
       }
       const isDm = channelType === 'D' || channelType === 'G'
@@ -1486,14 +1487,14 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
     participatedRoots.clear()
   }
 
-  async function restoreAccount(server: string, user: MmUser) {
+  async function restoreAccount(server: string, user: MmUser, resume = false) {
     const owner = accountPrefix(server, user.id)
     const storage = orcaApi!.storage
     const [storedTeam, storedLive, storedLog, storedRepeats, snoozed, stoppedFollowing] = await Promise.all(
       [STORAGE_SELECTED_TEAM, 'lastLiveAt', 'notifyLog', 'repeats', 'snoozes', 'unfollowed']
         .map(key => storage.get(owner + key).catch(() => null))
     )
-    await Promise.all([bridge.selectAccount(owner), mentions.selectAccount(owner)])
+    await Promise.all([bridge.selectAccount(owner), mentions.selectAccount(owner, resume)])
     prefix = owner
     if (typeof storedTeam === 'string') selectedTeamId = storedTeam
     if (snoozed && typeof snoozed === 'object' && !Array.isArray(snoozed)) snoozes = snoozed as Record<string, number>
@@ -1562,7 +1563,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
 
     try {
       const profile = await client.getMe(serverUrl, token)
-      await restoreAccount(serverUrl, profile.user)
+      await restoreAccount(serverUrl, profile.user, true)
       me = profile.user
       myNotifyProps = profile.notifyProps
       usersById.set(me.id, me)
@@ -2156,7 +2157,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
         if (token === authToken && owner === prefix && postBack && rootId && created.length) {
           const lines = created.map((c) => `- [${c.identifier}](${c.url}) ${c.title}${c.assignee ? ` → ${c.assignee}` : ''}`)
           await client
-            .createPost(sourceServer, authToken, channelId, `📋 Created in Linear:\n${lines.join('\n')}`, rootId)
+            .createPost(sourceServer, authToken, channelId, `📋 Created in Linear:\n${lines.join('\n')}`, rootId, undefined, { orca_generated: true })
             .catch((err) => orca.log(`linear post back: ${err instanceof Error ? err.message : err}`))
         }
         return { created }
@@ -2354,6 +2355,7 @@ export function createMattermostWorker(deps: WorkerDeps = {}) {
 
     mentions = createBotMentions(orca, {
       cli: deps.botCli,
+      history: rootId => withAuth(async authToken => (await client.getThread(serverUrl, authToken, rootId)).posts),
       context: (post, query) => withAuth(authToken => {
         const channel = channelsById.get(post.channelId)
         const team = channel?.teamId || selectedTeamId || ''

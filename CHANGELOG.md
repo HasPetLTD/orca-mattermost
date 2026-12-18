@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-18)
+
+- Continue a bot conversation in the same thread without repeating its name. Send `stop` or `стоп` to end automatic replies.
+- Pass quoted messages and alert cards to the bot as context.
+- Restore active conversations after an Orca restart and recognize eligible threads from 0.6.0.
+
 ## 0.6.0 (2026-12-16)
 
 - Give mentioned bots the original post, earlier replies, links and file names.
